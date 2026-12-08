@@ -42,6 +42,12 @@ interface SandboxState {
   activeZone: string | null;
   heldCardId: string | null;
   counterMode: boolean;
+  filePath: string | null;
+  snapshotName: string;
+  undoStack: HistoryEntry[];
+  setFilePath: (filePath: string | null) => void;
+  setSnapshotName: (name: string) => void;
+  undo: () => void;
   addCard: (init?: Partial<CardInstance>) => void;
   selectCard: (id: string | null) => void;
   setActiveZone: (zone: string | null) => void;
@@ -59,6 +65,8 @@ interface SandboxState {
   gotoNode: (id: string) => void;
   createCombo: (name: string) => string;
   renameCombo: (id: string, name: string) => void;
+  renameNode: (id: string, name: string) => void;
+  setNodeNote: (id: string, note: string) => void;
   switchCombo: (id: string) => void;
   deleteCombo: (id: string) => void;
   branchFromNode: (comboId: string, nodeId: string, name?: string) => string | null;
@@ -70,6 +78,21 @@ interface SandboxState {
   clearAll: () => void;
   reset: () => void;
 }
+
+type HistoryEntry = Pick<
+  SandboxState,
+  'title' | 'presetId' | 'board' | 'library' | 'cards' | 'combos' | 'activeComboId'
+>;
+
+const cloneHistory = (s: SandboxState): HistoryEntry => ({
+  title: s.title,
+  presetId: s.presetId,
+  board: s.board,
+  library: cloneCards(s.library),
+  cards: cloneCards(s.cards),
+  combos: JSON.parse(JSON.stringify(s.combos)),
+  activeComboId: s.activeComboId,
+});
 
 const cardsInZone = (cards: CardInstance[], zone: string) =>
   cards.filter((c) => c.zone === zone).sort((a, b) => a.stackIndex - b.stackIndex);
@@ -129,20 +152,52 @@ const makeCard = (init: Partial<CardInstance>, zone: string, index: number): Car
 
 const initialCombo = makeCombo('默认展开');
 
-export const useSandbox = create<SandboxState>()((set, get) => ({
-  title: '未命名沙盘',
-  presetId: 'yugioh',
-  board: YUGIOH_BOARD,
-  library: [],
-  cards: [],
-  combos: [initialCombo],
-  activeComboId: initialCombo.id,
-  selectedId: null,
-  activeZone: null,
-  heldCardId: null,
-  counterMode: false,
+export const useSandbox = create<SandboxState>()((rawSet, get) => {
+  const set = ((partial:
+    | SandboxState
+    | Partial<SandboxState>
+    | ((state: SandboxState) => SandboxState | Partial<SandboxState>)) => {
+    const before = cloneHistory(get());
+    rawSet(partial);
+    const after = cloneHistory(get());
+    if (JSON.stringify(before) !== JSON.stringify(after)) {
+      rawSet((s) => ({ undoStack: [...s.undoStack.slice(-49), before] }));
+    }
+  }) as typeof rawSet;
 
-  addCard: (init) =>
+  return {
+    title: '未命名沙盘',
+    presetId: 'yugioh',
+    board: YUGIOH_BOARD,
+    library: [],
+    cards: [],
+    combos: [initialCombo],
+    activeComboId: initialCombo.id,
+    selectedId: null,
+    activeZone: null,
+    heldCardId: null,
+    counterMode: false,
+    filePath: null,
+    snapshotName: '',
+    undoStack: [],
+
+    setFilePath: (filePath) => set({ filePath }),
+    setSnapshotName: (snapshotName) => set({ snapshotName }),
+    undo: () =>
+      rawSet((s) => {
+        const previous = s.undoStack[s.undoStack.length - 1];
+        if (!previous) return s;
+        return {
+          ...previous,
+          undoStack: s.undoStack.slice(0, -1),
+          selectedId: null,
+          activeZone: null,
+          heldCardId: null,
+          counterMode: false,
+        };
+      }),
+
+    addCard: (init) =>
     set((s) => {
       const zone = init?.zone ?? 'deck';
       const siblings = cardsInZone(s.cards, zone);
@@ -286,6 +341,32 @@ export const useSandbox = create<SandboxState>()((set, get) => ({
       ),
     })),
 
+  renameNode: (id, name) =>
+    rawSet((s) => {
+      const combo = getActiveCombo(s);
+      if (!combo?.nodes.some((n) => n.id === id)) return s;
+      return {
+        combos: s.combos.map((c) =>
+          c.id === combo.id
+            ? { ...c, nodes: c.nodes.map((n) => (n.id === id ? { ...n, name } : n)) }
+            : c,
+        ),
+      };
+    }),
+
+  setNodeNote: (id, note) =>
+    rawSet((s) => {
+      const combo = getActiveCombo(s);
+      if (!combo?.nodes.some((n) => n.id === id)) return s;
+      return {
+        combos: s.combos.map((c) =>
+          c.id === combo.id
+            ? { ...c, nodes: c.nodes.map((n) => (n.id === id ? { ...n, note } : n)) }
+            : c,
+        ),
+      };
+    }),
+
   switchCombo: (id) =>
     set((s) => {
       const combo = s.combos.find((c) => c.id === id);
@@ -408,13 +489,20 @@ export const useSandbox = create<SandboxState>()((set, get) => ({
       for (let i = 0; i < entry.count; i += 1) {
         const index = isExtra ? extraIndex++ : mainIndex++;
         const name = info?.found ? info.name : entry.passcode;
+        const originalCardId = info?.originalCardId ?? entry.passcode;
+        const idLabel =
+          originalCardId === entry.passcode
+            ? entry.passcode
+            : `${entry.passcode} → ${originalCardId}`;
         newCards.push(
           makeCard(
             {
               cardId: entry.passcode,
+              originalCardId,
+              altArtId: info?.altArtId,
               name,
               imageUrl: info?.imageUrl ?? '',
-              fallbackText: `${name} / ${entry.passcode}`,
+              fallbackText: `${name} / ${idLabel}`,
               description: info?.description ?? '',
             },
             zone,
@@ -447,7 +535,7 @@ export const useSandbox = create<SandboxState>()((set, get) => ({
   },
 
   loadFile: (file) =>
-    set(() => {
+    rawSet(() => {
       const legacy = file as SandboxFile & {
         nodes?: SnapshotNode[];
         currentNodeId?: string | null;
@@ -489,10 +577,14 @@ export const useSandbox = create<SandboxState>()((set, get) => ({
         : node
           ? cloneCards(node.cards)
           : [];
+      const board =
+        !file.presetId || file.presetId === 'yugioh'
+          ? YUGIOH_BOARD
+          : (file.board ?? YUGIOH_BOARD);
       return {
         title: file.title ?? '未命名沙盘',
         presetId: file.presetId ?? 'generic',
-        board: file.board ?? YUGIOH_BOARD,
+        board,
         library: file.library ?? [],
         combos,
         activeComboId,
@@ -526,7 +618,8 @@ export const useSandbox = create<SandboxState>()((set, get) => ({
     });
   },
 
-  reset: () => get().clearAll(),
-}));
+    reset: () => get().clearAll(),
+  };
+});
 
 export { cardsInZone };

@@ -17,17 +17,17 @@ export const YUGIOH_BOARD: Board = {
   regions: [
     cell('extraMonster', '额外怪兽区1', 340, 18, 'slot', '#3b3557'),
     cell('extraMonster2', '额外怪兽区2', 580, 18, 'slot', '#3b3557'),
+    { id: 'banished', name: '除外', x: 809, y: 29, w: 122, h: 100, color: '#4a3b52', kind: 'list' },
+    cell('field', '场地魔法', 100, 148, 'slot', '#2c4a3c'),
     ...Array.from({ length: 5 }, (_, i) =>
       cell(`monster${i + 1}`, `怪兽区${i + 1}`, 220 + i * 120, 148),
     ),
+    { id: 'gy', name: '墓地', x: 820, y: 148, w: 100, h: 122, color: '#3a3f4a', kind: 'list' },
+    cell('extraDeck', '额外卡组', 100, 296, 'list', '#4a4050'),
     ...Array.from({ length: 5 }, (_, i) =>
       cell(`spell${i + 1}`, `魔陷区${i + 1}`, 220 + i * 120, 296, 'slot', '#2d3a45'),
     ),
-    { id: 'field', name: '场地魔法', x: 55, y: 240, w: 96, h: 132, color: '#2c4a3c', kind: 'slot' },
-    { id: 'banished', name: '除外', x: 945, y: 148, w: 125, h: 122, color: '#4a3b52', kind: 'list' },
-    { id: 'gy', name: '墓地', x: 945, y: 296, w: 125, h: 122, color: '#3a3f4a', kind: 'list' },
-    { id: 'deck', name: '卡组', x: 945, y: 480, w: 125, h: 116, color: '#3d4a5c', kind: 'list' },
-    { id: 'extraDeck', name: '额外卡组', x: 35, y: 480, w: 125, h: 116, color: '#4a4050', kind: 'list' },
+    { id: 'deck', name: '卡组', x: 820, y: 296, w: 100, h: 122, color: '#3d4a5c', kind: 'list' },
     { id: 'hand', name: '手牌', x: 175, y: 480, w: 750, h: 116, color: '#2c3350', kind: 'hand' },
   ],
 };

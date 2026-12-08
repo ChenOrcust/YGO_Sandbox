@@ -7,6 +7,8 @@ export interface CardState {
 export interface CardInstance {
   instanceId: string;
   cardId: string;
+  originalCardId?: string;
+  altArtId?: string;
   name: string;
   imageUrl: string;
   fallbackText: string;

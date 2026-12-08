@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Group, Image as KonvaImage, Layer, Rect, Stage, Text } from 'react-konva';
 import { cardsInZone, useSandbox } from '../store/useSandbox';
 import type { CardInstance, Region } from '../types';
@@ -71,8 +71,7 @@ function CardView({
       onContextMenu={(e) => {
         e.cancelBubble = true;
         e.evt.preventDefault();
-        const p = e.target.getStage()?.getPointerPosition();
-        onContext(p?.x ?? cx, p?.y ?? cy);
+        onContext(cx, cy);
       }}
     >
       <Rect
@@ -226,7 +225,24 @@ export function Canvas({ onCounterCard, onCardContext }: CanvasProps) {
   const setActiveZone = useSandbox((s) => s.setActiveZone);
   const setHeldCard = useSandbox((s) => s.setHeldCard);
   const placeCard = useSandbox((s) => s.placeCard);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
   const [pointer, setPointer] = useState({ x: 0, y: 0 });
+
+  useEffect(() => {
+    const element = wrapRef.current;
+    if (!element) return;
+    const update = () => {
+      const width = element.clientWidth;
+      const height = element.clientHeight;
+      if (!width || !height) return;
+      setScale(Math.max(0.25, Math.min(width / board.width, height / board.height)));
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [board.width, board.height]);
 
   const heldCard = cards.find((c) => c.instanceId === heldCardId);
 
@@ -246,64 +262,77 @@ export function Canvas({ onCounterCard, onCardContext }: CanvasProps) {
     setHeldCard(id);
   };
 
+  const handleCardContext = (id: string, x: number, y: number) => {
+    const rect = wrapRef.current?.getBoundingClientRect();
+    onCardContext(
+      id,
+      (rect?.left ?? 0) + x * scale,
+      (rect?.top ?? 0) + y * scale,
+    );
+  };
+
   return (
-    <Stage
-      width={board.width}
-      height={board.height}
-      onMouseMove={(e) => {
-        const p = e.target.getStage()?.getPointerPosition();
-        if (p) setPointer(p);
-      }}
-      onMouseDown={(e) => {
-        if (e.target === e.target.getStage()) {
+    <div ref={wrapRef} className="canvas-stage-wrap">
+      <Stage
+        width={board.width * scale}
+        height={board.height * scale}
+        scaleX={scale}
+        scaleY={scale}
+        onMouseMove={(e) => {
+          const p = e.target.getStage()?.getPointerPosition();
+          if (p) setPointer({ x: p.x / scale, y: p.y / scale });
+        }}
+        onMouseDown={(e) => {
+          if (e.target === e.target.getStage()) {
+            setHeldCard(null);
+          }
+        }}
+        onContextMenu={(e) => {
+          e.evt.preventDefault();
+          const target = e.target;
+          const hitCard =
+            target.name() === 'card' ||
+            target.getAncestors?.().some((node) => node.name() === 'card');
+          if (hitCard) return;
           setHeldCard(null);
-        }
-      }}
-      onContextMenu={(e) => {
-        e.evt.preventDefault();
-        const target = e.target;
-        const hitCard =
-          target.name() === 'card' ||
-          target.getAncestors?.().some((node) => node.name() === 'card');
-        if (hitCard) return;
-        setHeldCard(null);
-        setActiveZone(null);
-      }}
-    >
-      <Layer>
-        <Rect x={0} y={0} width={board.width} height={board.height} fill="#1e2230" />
-        {board.regions.map((region) => (
-          <RegionView
-            key={region.id}
-            region={region}
-            cards={cardsInZone(cards, region.id)}
-            selectedId={selectedId}
-            heldCardId={heldCardId}
-            onRegionClick={handleRegionClick}
-            onCardPick={handleCardPick}
-            onCardContext={onCardContext}
-          />
-        ))}
-        {heldCard && (
-          <Group
-            x={pointer.x - CARD_W / 2}
-            y={pointer.y - CARD_H / 2}
-            listening={false}
-            opacity={0.85}
-          >
-            <Rect
-              width={CARD_W}
-              height={CARD_H}
-              fill="#fdfaf2"
-              stroke="#ffb648"
-              strokeWidth={3}
-              cornerRadius={5}
-              shadowBlur={10}
+          setActiveZone(null);
+        }}
+      >
+        <Layer>
+          <Rect x={0} y={0} width={board.width} height={board.height} fill="#1e2230" />
+          {board.regions.map((region) => (
+            <RegionView
+              key={region.id}
+              region={region}
+              cards={cardsInZone(cards, region.id)}
+              selectedId={selectedId}
+              heldCardId={heldCardId}
+              onRegionClick={handleRegionClick}
+              onCardPick={handleCardPick}
+              onCardContext={handleCardContext}
             />
-            <Text x={5} y={40} width={CARD_W - 10} text={heldCard.name} fontSize={11} fill="#222" align="center" />
-          </Group>
-        )}
-      </Layer>
-    </Stage>
+          ))}
+          {heldCard && (
+            <Group
+              x={pointer.x - CARD_W / 2}
+              y={pointer.y - CARD_H / 2}
+              listening={false}
+              opacity={0.85}
+            >
+              <Rect
+                width={CARD_W}
+                height={CARD_H}
+                fill="#fdfaf2"
+                stroke="#ffb648"
+                strokeWidth={3}
+                cornerRadius={5}
+                shadowBlur={10}
+              />
+              <Text x={5} y={40} width={CARD_W - 10} text={heldCard.name} fontSize={11} fill="#222" align="center" />
+            </Group>
+          )}
+        </Layer>
+      </Stage>
+    </div>
   );
 }

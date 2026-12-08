@@ -5,12 +5,28 @@ export interface CardInfo {
   imageUrl: string;
   description: string;
   found: boolean;
+  originalCardId: string;
+  altArtId?: string;
+}
+
+interface YgocdbEntry {
+  id?: number | string;
+  altart?: number | string;
+  text?: { name?: string; types?: string; desc?: string };
 }
 
 export async function lookupCards(passcodes: string[]): Promise<Record<string, CardInfo>> {
   const unique = [...new Set(passcodes)];
   const result: Record<string, CardInfo> = {};
-  for (const p of unique) result[p] = { name: p, imageUrl: '', description: '', found: false };
+  for (const p of unique) {
+    result[p] = {
+      name: p,
+      imageUrl: '',
+      description: '',
+      found: false,
+      originalCardId: p,
+    };
+  }
 
   if (unique.length === 0 || !window.sandboxAPI) return result;
 
@@ -23,22 +39,29 @@ export async function lookupCards(passcodes: string[]): Promise<Record<string, C
   if (!res.ok || !res.text) return result;
 
   try {
-    const parsed = JSON.parse(res.text) as Record<
-      string,
-      { text?: { name?: string; types?: string; desc?: string } }
-    >;
+    const parsed = JSON.parse(res.text) as Record<string, YgocdbEntry>;
     for (const p of unique) {
-      const text = parsed[p]?.text;
-      if (text?.name) {
-        const types = text.types?.trim() ?? '';
-        const desc = text.desc?.trim() ?? '';
-        result[p] = {
-          name: text.name,
-          imageUrl: YUGIOH_PRESET.cardImageUrl(p),
-          description: [types, desc].filter(Boolean).join('\n'),
-          found: true,
-        };
-      }
+      const entry = parsed[p];
+      const text = entry?.text;
+      if (!text?.name) continue;
+
+      const originalCardId = String(entry?.id ?? p);
+      const altArtId =
+        entry?.altart != null
+          ? String(entry.altart)
+          : originalCardId !== p
+            ? p
+            : undefined;
+      const types = text.types?.trim() ?? '';
+      const desc = text.desc?.trim() ?? '';
+      result[p] = {
+        name: text.name,
+        imageUrl: YUGIOH_PRESET.cardImageUrl(p),
+        description: [types, desc].filter(Boolean).join('\n'),
+        found: true,
+        originalCardId,
+        altArtId,
+      };
     }
   } catch {
     // 查询失败时保留卡密占位，不阻塞导入
@@ -77,12 +100,14 @@ function pickImage(card: YgoProCard | null): string | null {
   return image?.image_url ?? image?.image_url_small ?? null;
 }
 
-export async function findNormalCardImage(cardId: string): Promise<string | null> {
+export async function findNormalCardImage(cardId: string, originalCardId?: string): Promise<string | null> {
   if (!/^\d+$/.test(cardId)) return null;
-  if (normalImageCache.has(cardId)) return normalImageCache.get(cardId) ?? null;
+  const sourceId = originalCardId && /^\d+$/.test(originalCardId) ? originalCardId : cardId;
+  const cacheKey = `${sourceId}|${cardId}`;
+  if (normalImageCache.has(cacheKey)) return normalImageCache.get(cacheKey) ?? null;
 
   const defaultUrl = YUGIOH_PRESET.cardImageUrl(cardId);
-  const byId = await fetchCardBy(`id=${encodeURIComponent(cardId)}`);
+  const byId = await fetchCardBy(`id=${encodeURIComponent(sourceId)}`);
   const englishName = byId?.name?.trim();
   let fallback = pickImage(byId);
   if (fallback === defaultUrl) fallback = null;
@@ -94,6 +119,6 @@ export async function findNormalCardImage(cardId: string): Promise<string | null
   }
 
   const result = fallback && fallback !== defaultUrl ? fallback : null;
-  normalImageCache.set(cardId, result);
+  normalImageCache.set(cacheKey, result);
   return result;
 }

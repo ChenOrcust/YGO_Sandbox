@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Canvas } from './components/Canvas';
 import { CardContextMenu } from './components/CardContextMenu';
 import { CardDetailModal } from './components/CardDetailModal';
@@ -43,12 +43,102 @@ async function loadAutoSandbox(): Promise<SandboxFile | null> {
   }
 }
 
+function downloadSandbox(file: SandboxFile, name: string) {
+  const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+interface FocusSnapshot {
+  element: HTMLElement;
+  start: number | null;
+  end: number | null;
+}
+
+function captureFocus(): FocusSnapshot | null {
+  const element = document.activeElement as HTMLElement | null;
+  if (!element || !element.isConnected) return null;
+  const input = element as HTMLInputElement | HTMLTextAreaElement;
+  return {
+    element,
+    start: typeof input.selectionStart === 'number' ? input.selectionStart : null,
+    end: typeof input.selectionEnd === 'number' ? input.selectionEnd : null,
+  };
+}
+
+function restoreFocus(snapshot: FocusSnapshot | null) {
+  if (!snapshot?.element.isConnected) return;
+  snapshot.element.focus();
+  const input = snapshot.element as HTMLInputElement | HTMLTextAreaElement;
+  if (
+    typeof input.setSelectionRange === 'function' &&
+    typeof snapshot.start === 'number' &&
+    typeof snapshot.end === 'number'
+  ) {
+    input.setSelectionRange(snapshot.start, snapshot.end);
+  }
+}
+
 export default function App() {
   const [counterTargetId, setCounterTargetId] = useState<string | null>(null);
   const [contextTarget, setContextTarget] = useState<ContextTarget | null>(null);
   const [detailTargetId, setDetailTargetId] = useState<string | null>(null);
   const [missingCards, setMissingCards] = useState<string[]>([]);
   const [treeOpen, setTreeOpen] = useState(false);
+
+  const saveSandbox = useCallback(async () => {
+    const focus = captureFocus();
+    try {
+      const state = useSandbox.getState();
+      const file = state.toFile();
+      const name = `${state.title || 'sandbox'}.json`;
+      if (!window.sandboxAPI?.saveJson) {
+        downloadSandbox(file, name);
+        return;
+      }
+      const result = await window.sandboxAPI.saveJson(file, name, state.filePath ?? undefined);
+      if (!result.ok || !result.filePath) return;
+      const auto = await window.sandboxAPI.getAutoSavePath?.();
+      useSandbox
+        .getState()
+        .setFilePath(result.filePath === auto?.filePath ? null : result.filePath);
+    } catch (err) {
+      alert(`保存沙盘失败：${String(err)}`);
+    } finally {
+      restoreFocus(focus);
+    }
+  }, []);
+
+  const openSandbox = useCallback(async () => {
+    const focus = captureFocus();
+    try {
+      if (!window.sandboxAPI?.openJson) return;
+      const result = await window.sandboxAPI.openJson();
+      if (!result.ok || !result.data) return;
+      useSandbox.getState().loadFile(result.data as SandboxFile);
+      const auto = await window.sandboxAPI.getAutoSavePath?.();
+      useSandbox
+        .getState()
+        .setFilePath(result.filePath && result.filePath !== auto?.filePath ? result.filePath : null);
+    } catch (err) {
+      alert(`打开沙盘失败：${String(err)}`);
+    } finally {
+      restoreFocus(focus);
+    }
+  }, []);
+
+  const recordSnapshot = useCallback(() => {
+    const state = useSandbox.getState();
+    state.addSnapshot(state.snapshotName);
+    state.setSnapshotName('');
+  }, []);
+
+  const undoSandbox = useCallback(() => {
+    useSandbox.getState().undo();
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -98,9 +188,35 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      const key = event.key.toLowerCase();
+      if (key !== 's' && key !== 'z') return;
+      if (key === 'z' && event.shiftKey) return;
+      const target = event.target as HTMLElement | null;
+      if (key === 'z' && !event.shiftKey && target?.closest('input, textarea, select')) return;
+
+      event.preventDefault();
+      if (key === 's') {
+        if (event.shiftKey) recordSnapshot();
+        else void saveSandbox();
+      } else {
+        undoSandbox();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [recordSnapshot, saveSandbox, undoSandbox]);
+
   return (
     <div className="app">
-      <Toolbar onMissingCards={setMissingCards} onOpenTree={() => setTreeOpen(true)} />
+      <Toolbar
+        onMissingCards={setMissingCards}
+        onOpenTree={() => setTreeOpen(true)}
+        onSave={() => void saveSandbox()}
+        onOpen={() => void openSandbox()}
+      />
       <div className="workspace">
         <div className="canvas-wrap">
           <Canvas

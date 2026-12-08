@@ -77,6 +77,16 @@ export function CardDetailModal({ cardId, onClose }: CardDetailModalProps) {
               placeholder="输入效果文本 / 基本属性…"
             />
           </div>
+          <div className="detail-field">
+            <label>卡组卡密</label>
+            <input value={card.cardId} readOnly />
+          </div>
+          {card.originalCardId && card.originalCardId !== card.cardId && (
+            <div className="detail-field">
+              <label>原版卡密</label>
+              <input value={card.originalCardId} readOnly />
+            </div>
+          )}
           <div className="modal-actions">
             <button onClick={onClose}>取消</button>
             <button className="primary" onClick={handleSave}>保存</button>

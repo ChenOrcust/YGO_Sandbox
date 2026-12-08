@@ -2,48 +2,42 @@ import { useRef, useState } from 'react';
 import { useSandbox } from '../store/useSandbox';
 import type { SandboxFile } from '../types';
 
-async function writeJson(data: unknown, name: string) {
-  if (window.sandboxAPI) {
-    await window.sandboxAPI.saveJson(data, name);
-    return;
-  }
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(a.href);
-}
-
 export interface ToolbarProps {
   onMissingCards: (passcodes: string[]) => void;
   onOpenTree: () => void;
+  onSave: () => void;
+  onOpen: () => void;
 }
 
-export function Toolbar({ onMissingCards, onOpenTree }: ToolbarProps) {
+export function Toolbar({ onMissingCards, onOpenTree, onSave, onOpen }: ToolbarProps) {
   const [cardName, setCardName] = useState('');
-  const [snapshotName, setSnapshotName] = useState('');
   const [comboName, setComboName] = useState('');
   const [busy, setBusy] = useState(false);
   const [count, setCount] = useState(1);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const imageRef = useRef<HTMLInputElement>(null);
+  const openFileRef = useRef<HTMLInputElement>(null);
 
   const addCard = useSandbox((s) => s.addCard);
   const importDeck = useSandbox((s) => s.importDeck);
   const addSnapshot = useSandbox((s) => s.addSnapshot);
   const counterMode = useSandbox((s) => s.counterMode);
   const setCounterMode = useSandbox((s) => s.setCounterMode);
-  const toFile = useSandbox((s) => s.toFile);
   const loadFile = useSandbox((s) => s.loadFile);
+  const setFilePath = useSandbox((s) => s.setFilePath);
   const clearBoard = useSandbox((s) => s.clearBoard);
   const clearAll = useSandbox((s) => s.clearAll);
   const title = useSandbox((s) => s.title);
+  const filePath = useSandbox((s) => s.filePath);
   const combos = useSandbox((s) => s.combos);
   const activeComboId = useSandbox((s) => s.activeComboId);
   const createCombo = useSandbox((s) => s.createCombo);
   const renameCombo = useSandbox((s) => s.renameCombo);
   const switchCombo = useSandbox((s) => s.switchCombo);
   const deleteCombo = useSandbox((s) => s.deleteCombo);
+  const snapshotName = useSandbox((s) => s.snapshotName);
+  const setSnapshotName = useSandbox((s) => s.setSnapshotName);
+  const undoStack = useSandbox((s) => s.undoStack);
+  const undo = useSandbox((s) => s.undo);
 
   const handleAddTextCard = () => {
     const name = cardName.trim() || '新卡片';
@@ -65,7 +59,7 @@ export function Toolbar({ onMissingCards, onOpenTree }: ToolbarProps) {
     reader.readAsDataURL(file);
   };
 
-  const handleSave = () => {
+  const handleSnapshot = () => {
     addSnapshot(snapshotName);
     setSnapshotName('');
   };
@@ -98,15 +92,16 @@ export function Toolbar({ onMissingCards, onOpenTree }: ToolbarProps) {
     clearAll();
   };
 
-  const handleExport = async () => {
-    await writeJson(toFile(), `${title || 'sandbox'}.json`);
+  const handleOpenClick = () => {
+    if (window.sandboxAPI?.openJson) onOpen();
+    else openFileRef.current?.click();
   };
 
   const handleImport = async (file?: File) => {
     if (!file) return;
     try {
-      const text = await file.text();
-      loadFile(JSON.parse(text) as SandboxFile);
+      loadFile(JSON.parse(await file.text()) as SandboxFile);
+      setFilePath(null);
     } catch (err) {
       alert(`导入失败：${String(err)}`);
     }
@@ -128,10 +123,13 @@ export function Toolbar({ onMissingCards, onOpenTree }: ToolbarProps) {
 
   return (
     <div className="toolbar">
-      <div className="toolbar-group">
-        <strong>Card Sandbox</strong>
-        <span className="muted">{title}</span>
+      <div className="toolbar-group brand">
+        <strong>YGO Combo Sandbox</strong>
+        <span className="muted" title={filePath ?? '当前为临时沙盘'}>
+          {title}
+        </span>
       </div>
+
       <div className="toolbar-group">
         <input
           value={cardName}
@@ -150,16 +148,14 @@ export function Toolbar({ onMissingCards, onOpenTree }: ToolbarProps) {
           style={{ width: 52 }}
         />
         <button onClick={handleAddTextCard}>添加文字卡</button>
-        <button onClick={() => fileRef.current?.click()}>添加图片卡</button>
+        <button onClick={() => imageRef.current?.click()}>添加图片卡</button>
         <input
-          ref={fileRef}
+          ref={imageRef}
           type="file"
           accept="image/*"
           hidden
           onChange={(e) => handleImageCard(e.target.files?.[0])}
         />
-      </div>
-      <div className="toolbar-group">
         <label className="file-button">
           {busy ? '导入中…' : '导入 YDK'}
           <input
@@ -175,6 +171,7 @@ export function Toolbar({ onMissingCards, onOpenTree }: ToolbarProps) {
           />
         </label>
       </div>
+
       <div className="toolbar-group">
         <button
           className={counterMode ? 'active' : ''}
@@ -183,17 +180,25 @@ export function Toolbar({ onMissingCards, onOpenTree }: ToolbarProps) {
         >
           指示物{counterMode ? '（开启）' : ''}
         </button>
+        <button className="accent" onClick={undo} disabled={undoStack.length === 0} title="Ctrl+Z">
+          撤销
+        </button>
+        <button onClick={handleClearBoard}>清空台面</button>
       </div>
+
       <div className="toolbar-group">
         <input
           value={snapshotName}
           onChange={(e) => setSnapshotName(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && handleSave()}
+          onKeyDown={(e) => e.key === 'Enter' && handleSnapshot()}
           placeholder="快照名称"
           aria-label="快照名称"
         />
-        <button onClick={handleSave}>记录快照</button>
+        <button className="primary" onClick={handleSnapshot} title="Ctrl+Shift+S">
+          记录快照
+        </button>
       </div>
+
       <div className="toolbar-group">
         <select
           value={activeComboId ?? ''}
@@ -214,18 +219,35 @@ export function Toolbar({ onMissingCards, onOpenTree }: ToolbarProps) {
           placeholder="展开名称"
           aria-label="展开名称"
         />
-        <button onClick={handleCreateCombo}>新建展开</button>
-        <button onClick={handleRenameCombo} disabled={!activeComboId || !comboName.trim()}>重命名</button>
-        <button className="danger" onClick={handleDeleteCombo} disabled={combos.length <= 1}>删除展开</button>
+        <button className="primary" onClick={handleCreateCombo}>新建展开</button>
+        <button onClick={handleRenameCombo} disabled={!activeComboId || !comboName.trim()}>
+          重命名
+        </button>
         <button onClick={onOpenTree}>展开树</button>
+        <button
+          className="danger"
+          onClick={handleDeleteCombo}
+          disabled={combos.length <= 1}
+        >
+          删除展开
+        </button>
       </div>
+
       <div className="toolbar-group">
-        <button onClick={handleExport}>保存沙盘</button>
-        <label className="file-button">
-          打开沙盘
-          <input type="file" accept="application/json,.json" hidden onChange={(e) => handleImport(e.target.files?.[0])} />
-        </label>
-        <button onClick={handleClearBoard}>清空台面</button>
+        <button className="accent" onClick={onSave} title="Ctrl+S">
+          保存沙盘
+        </button>
+        <button onClick={handleOpenClick}>打开沙盘</button>
+        <input
+          ref={openFileRef}
+          type="file"
+          accept="application/json,.json"
+          hidden
+          onChange={(e) => {
+            void handleImport(e.target.files?.[0]);
+            e.target.value = '';
+          }}
+        />
         <button className="danger" onClick={handleClearAll}>清空所有卡</button>
       </div>
     </div>

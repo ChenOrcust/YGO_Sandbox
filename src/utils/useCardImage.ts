@@ -10,6 +10,7 @@ export interface CardImageState {
 export function useCardImage(card: CardInstance | null | undefined): CardImageState {
   const source = card?.imageUrl ?? '';
   const cardId = card?.cardId ?? '';
+  const originalCardId = card?.originalCardId ?? '';
   const [state, setState] = useState<CardImageState>({ url: source, failed: false });
 
   useEffect(() => {
@@ -21,7 +22,7 @@ export function useCardImage(card: CardInstance | null | undefined): CardImageSt
 
     image.onerror = () => {
       if (cancelled) return;
-      findNormalCardImage(cardId).then((fallback) => {
+      findNormalCardImage(cardId, originalCardId).then((fallback) => {
         if (cancelled) return;
         if (!fallback) {
           setState({ url: '', failed: true });
@@ -42,7 +43,7 @@ export function useCardImage(card: CardInstance | null | undefined): CardImageSt
       image.onload = null;
       image.onerror = null;
     };
-  }, [source, cardId]);
+  }, [source, cardId, originalCardId]);
 
   return state;
 }
