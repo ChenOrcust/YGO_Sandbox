@@ -6,6 +6,17 @@ import { parseYdk } from '../utils/ydk';
 
 const uid = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 9)}`;
 const cloneCards = (cards: CardInstance[]): CardInstance[] => JSON.parse(JSON.stringify(cards));
+const resetCardsToHome = (cards: CardInstance[]): CardInstance[] =>
+  cards.map((card) => ({
+    ...card,
+    zone: card.homeZone ?? 'deck',
+    stackIndex: card.homeIndex ?? card.stackIndex,
+    rotation: 0,
+    scale: 1,
+    faceUp: true,
+    defense: false,
+    state: { effectUsed: false, counters: 0, custom: {} },
+  }));
 
 export interface ImportResult {
   main: number;
@@ -294,24 +305,29 @@ export const useSandbox = create<SandboxState>()((set, get) => ({
       const combo = s.combos.find((c) => c.id === id);
       if (!combo) return s;
       const remaining = s.combos.filter((c) => c.id !== id);
+      const board = resetCardsToHome(s.cards);
       if (remaining.length === 0) {
-        const replacement = makeCombo('默认展开', s.cards);
+        const replacement = makeCombo('默认展开', board);
         return {
           combos: [replacement],
           activeComboId: replacement.id,
+          cards: board,
           selectedId: null,
+          activeZone: null,
+          heldCardId: null,
+          counterMode: false,
         };
       }
       if (s.activeComboId !== id) return { combos: remaining };
       const next = remaining[0];
-      const node = next.nodes.find((n) => n.id === next.currentNodeId) ?? next.nodes[0];
       return {
         combos: remaining,
         activeComboId: next.id,
-        cards: node ? cloneCards(node.cards) : [],
+        cards: board,
         selectedId: null,
         activeZone: null,
         heldCardId: null,
+        counterMode: false,
       };
     }),
 
@@ -424,6 +440,7 @@ export const useSandbox = create<SandboxState>()((set, get) => ({
       presetId: s.presetId,
       board: s.board,
       library: s.library,
+      cards: cloneCards(s.cards),
       combos: s.combos,
       activeComboId: s.activeComboId,
     };
@@ -467,6 +484,11 @@ export const useSandbox = create<SandboxState>()((set, get) => ({
           : combos[0].id;
       const active = combos.find((c) => c.id === activeComboId) ?? combos[0];
       const node = active.nodes.find((n) => n.id === active.currentNodeId) ?? active.nodes[0];
+      const boardCards = Array.isArray(file.cards)
+        ? cloneCards(file.cards)
+        : node
+          ? cloneCards(node.cards)
+          : [];
       return {
         title: file.title ?? '未命名沙盘',
         presetId: file.presetId ?? 'generic',
@@ -474,7 +496,7 @@ export const useSandbox = create<SandboxState>()((set, get) => ({
         library: file.library ?? [],
         combos,
         activeComboId,
-        cards: node ? cloneCards(node.cards) : [],
+        cards: boardCards,
         selectedId: null,
         activeZone: null,
         heldCardId: null,
@@ -483,16 +505,7 @@ export const useSandbox = create<SandboxState>()((set, get) => ({
 
   clearBoard: () =>
     set((s) => ({
-      cards: s.cards.map((card) => ({
-        ...card,
-        zone: card.homeZone ?? 'deck',
-        stackIndex: card.homeIndex ?? card.stackIndex,
-        rotation: 0,
-        scale: 1,
-        faceUp: true,
-        defense: false,
-        state: { effectUsed: false, counters: 0, custom: {} },
-      })),
+      cards: resetCardsToHome(s.cards),
       selectedId: null,
       activeZone: null,
       heldCardId: null,

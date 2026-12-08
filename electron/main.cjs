@@ -3,6 +3,10 @@ const path = require('path');
 const fs = require('fs/promises');
 
 const isDev = !app.isPackaged;
+const getAutoSavePath = () =>
+  isDev
+    ? path.join(__dirname, '..', '.sandbox-autosave.json')
+    : path.join(app.getPath('userData'), 'sandbox-autosave.json');
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -58,6 +62,30 @@ ipcMain.handle('open-json', async () => {
   if (result.canceled || result.filePaths.length === 0) return { ok: false, canceled: true };
   const text = await fs.readFile(result.filePaths[0], 'utf8');
   return { ok: true, filePath: result.filePaths[0], data: JSON.parse(text) };
+});
+
+ipcMain.handle('autosave-json', async (_event, data) => {
+  const filePath = getAutoSavePath();
+  const tempPath = `${filePath}.tmp`;
+  try {
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    await fs.writeFile(tempPath, JSON.stringify(data), 'utf8');
+    await fs.rename(tempPath, filePath);
+    return { ok: true, filePath };
+  } catch (err) {
+    return { ok: false, error: String(err) };
+  }
+});
+
+ipcMain.handle('load-autosave', async () => {
+  const filePath = getAutoSavePath();
+  try {
+    const text = await fs.readFile(filePath, 'utf8');
+    return { ok: true, data: JSON.parse(text), filePath };
+  } catch (err) {
+    if (err && err.code === 'ENOENT') return { ok: false, missing: true };
+    return { ok: false, error: String(err) };
+  }
 });
 
 ipcMain.handle('fetch-url', async (_event, url, options) => {

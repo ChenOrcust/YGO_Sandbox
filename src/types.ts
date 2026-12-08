@@ -43,6 +43,7 @@ export interface SandboxFile {
   presetId: string;
   board: Board;
   library: CardInstance[];
+  cards?: CardInstance[];
   combos: Combo[];
   activeComboId: string | null;
 }
