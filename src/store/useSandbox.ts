@@ -1,0 +1,519 @@
+import { create } from 'zustand';
+import { YUGIOH_BOARD } from '../presets/yugioh';
+import type { Board, CardInstance, Combo, DeckEntry, SandboxFile, SnapshotNode } from '../types';
+import { lookupCards } from '../utils/cardLookup';
+import { parseYdk } from '../utils/ydk';
+
+const uid = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 9)}`;
+const cloneCards = (cards: CardInstance[]): CardInstance[] => JSON.parse(JSON.stringify(cards));
+
+export interface ImportResult {
+  main: number;
+  extra: number;
+  missing: string[];
+}
+
+export interface PendingCard {
+  instanceId: string;
+  passcode: string;
+  name: string;
+}
+
+interface SandboxState {
+  title: string;
+  presetId: string;
+  board: Board;
+  library: CardInstance[];
+  cards: CardInstance[];
+  combos: Combo[];
+  activeComboId: string | null;
+  selectedId: string | null;
+  activeZone: string | null;
+  heldCardId: string | null;
+  counterMode: boolean;
+  addCard: (init?: Partial<CardInstance>) => void;
+  selectCard: (id: string | null) => void;
+  setActiveZone: (zone: string | null) => void;
+  setHeldCard: (id: string | null) => void;
+  setCounterMode: (on: boolean) => void;
+  placeCard: (id: string, zone: string, stackIndex?: number) => void;
+  shiftStack: (id: string, direction: -1 | 1) => void;
+  removeSelected: () => void;
+  toggleFaceUp: (id: string) => void;
+  toggleDefense: (id: string) => void;
+  setCounter: (id: string, counters: number) => void;
+  toggleEffectUsed: (id: string) => void;
+  updateCardInfo: (id: string, info: { name?: string; imageUrl?: string; description?: string }) => void;
+  addSnapshot: (name: string, note?: string) => void;
+  gotoNode: (id: string) => void;
+  createCombo: (name: string) => string;
+  renameCombo: (id: string, name: string) => void;
+  switchCombo: (id: string) => void;
+  deleteCombo: (id: string) => void;
+  branchFromNode: (comboId: string, nodeId: string, name?: string) => string | null;
+  pruneNode: (comboId: string, nodeId: string) => void;
+  importDeck: (text: string) => Promise<ImportResult>;
+  toFile: () => SandboxFile;
+  loadFile: (file: SandboxFile) => void;
+  clearBoard: () => void;
+  clearAll: () => void;
+  reset: () => void;
+}
+
+const cardsInZone = (cards: CardInstance[], zone: string) =>
+  cards.filter((c) => c.zone === zone).sort((a, b) => a.stackIndex - b.stackIndex);
+
+const makeCombo = (name: string, cards: CardInstance[] = []): Combo => {
+  const root: SnapshotNode = {
+    id: uid('node'),
+    parentId: null,
+    name: '起点',
+    note: '',
+    cards: cloneCards(cards),
+  };
+  return {
+    id: uid('combo'),
+    name: name.trim() || '未命名展开',
+    nodes: [root],
+    currentNodeId: root.id,
+  };
+};
+
+const getActiveCombo = (s: Pick<SandboxState, 'combos' | 'activeComboId'>) =>
+  s.combos.find((c) => c.id === s.activeComboId) ?? s.combos[0];
+
+const descendantIds = (nodes: SnapshotNode[], rootId: string): Set<string> => {
+  const ids = new Set<string>([rootId]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const node of nodes) {
+      if (node.parentId && ids.has(node.parentId) && !ids.has(node.id)) {
+        ids.add(node.id);
+        changed = true;
+      }
+    }
+  }
+  return ids;
+};
+
+const makeCard = (init: Partial<CardInstance>, zone: string, index: number): CardInstance => ({
+  instanceId: uid('inst'),
+  cardId: init.cardId ?? uid('card'),
+  name: init.name ?? '新卡片',
+  imageUrl: init.imageUrl ?? '',
+  fallbackText: init.fallbackText ?? init.name ?? '新卡片',
+  description: init.description ?? '',
+  zone,
+  stackIndex: index,
+  rotation: 0,
+  scale: 1,
+  faceUp: true,
+  defense: false,
+  homeZone: init.homeZone ?? zone,
+  homeIndex: init.homeIndex ?? index,
+  state: { effectUsed: false, counters: 0, custom: {} },
+  ...init,
+});
+
+const initialCombo = makeCombo('默认展开');
+
+export const useSandbox = create<SandboxState>()((set, get) => ({
+  title: '未命名沙盘',
+  presetId: 'yugioh',
+  board: YUGIOH_BOARD,
+  library: [],
+  cards: [],
+  combos: [initialCombo],
+  activeComboId: initialCombo.id,
+  selectedId: null,
+  activeZone: null,
+  heldCardId: null,
+  counterMode: false,
+
+  addCard: (init) =>
+    set((s) => {
+      const zone = init?.zone ?? 'deck';
+      const siblings = cardsInZone(s.cards, zone);
+      const card = makeCard(init ?? {}, zone, siblings.length);
+      return {
+        cards: [...s.cards, card],
+        library: [...s.library, card],
+        activeZone: zone,
+      };
+    }),
+
+  selectCard: (id) =>
+    set((s) => {
+      const card = s.cards.find((c) => c.instanceId === id);
+      return { selectedId: id, activeZone: card ? card.zone : s.activeZone };
+    }),
+
+  setActiveZone: (zone) => set({ activeZone: zone, selectedId: null }),
+
+  setHeldCard: (id) => set({ heldCardId: id, selectedId: id }),
+
+  setCounterMode: (on) => set({ counterMode: on, heldCardId: null }),
+
+  placeCard: (id, zone, stackIndex) =>
+    set((s) => {
+      const card = s.cards.find((c) => c.instanceId === id);
+      if (!card) return s;
+      const siblings = cardsInZone(s.cards, zone).filter((c) => c.instanceId !== id);
+      const target = stackIndex ?? siblings.length;
+      const reordered = siblings.map((c, i) => ({ ...c, stackIndex: i >= target ? i + 1 : i }));
+      return {
+        cards: s.cards.map((c) => {
+          if (c.instanceId === id) return { ...c, zone, stackIndex: target };
+          return reordered.find((r) => r.instanceId === c.instanceId) ?? c;
+        }),
+        selectedId: id,
+        heldCardId: null,
+      };
+    }),
+
+  shiftStack: (id, direction) =>
+    set((s) => {
+      const card = s.cards.find((c) => c.instanceId === id);
+      if (!card) return s;
+      const siblings = cardsInZone(s.cards, card.zone);
+      const index = siblings.findIndex((c) => c.instanceId === id);
+      const swapIndex = index + direction;
+      if (swapIndex < 0 || swapIndex >= siblings.length) return s;
+      const aIndex = card.stackIndex;
+      const bIndex = siblings[swapIndex].stackIndex;
+      return {
+        cards: s.cards.map((c) => {
+          if (c.instanceId === id) return { ...c, stackIndex: bIndex };
+          if (c.instanceId === siblings[swapIndex].instanceId) return { ...c, stackIndex: aIndex };
+          return c;
+        }),
+      };
+    }),
+
+  removeSelected: () =>
+    set((s) => ({
+      cards: s.cards.filter((c) => c.instanceId !== s.selectedId),
+      selectedId: null,
+    })),
+
+  toggleFaceUp: (id) =>
+    set((s) => ({
+      cards: s.cards.map((c) => (c.instanceId === id ? { ...c, faceUp: !c.faceUp } : c)),
+    })),
+
+  toggleDefense: (id) =>
+    set((s) => ({
+      cards: s.cards.map((c) => (c.instanceId === id ? { ...c, defense: !c.defense } : c)),
+    })),
+
+  setCounter: (id, counters) =>
+    set((s) => ({
+      cards: s.cards.map((c) =>
+        c.instanceId === id ? { ...c, state: { ...c.state, counters } } : c,
+      ),
+    })),
+
+  toggleEffectUsed: (id) =>
+    set((s) => ({
+      cards: s.cards.map((c) =>
+        c.instanceId === id
+          ? { ...c, state: { ...c.state, effectUsed: !c.state.effectUsed } }
+          : c,
+      ),
+    })),
+
+  updateCardInfo: (id, info) =>
+    set((s) => ({
+      cards: s.cards.map((c) => (c.instanceId === id ? { ...c, ...info } : c)),
+      library: s.library.map((c) =>
+        c.cardId === s.cards.find((x) => x.instanceId === id)?.cardId ? { ...c, ...info } : c,
+      ),
+    })),
+
+  addSnapshot: (name, note = '') =>
+    set((s) => {
+      const combo = getActiveCombo(s);
+      if (!combo) return s;
+      const node: SnapshotNode = {
+        id: uid('node'),
+        parentId: combo.currentNodeId,
+        name: name.trim() || `步骤 ${combo.nodes.length + 1}`,
+        note,
+        cards: cloneCards(s.cards),
+      };
+      return {
+        combos: s.combos.map((c) =>
+          c.id === combo.id ? { ...c, nodes: [...c.nodes, node], currentNodeId: node.id } : c,
+        ),
+        activeComboId: combo.id,
+      };
+    }),
+
+  gotoNode: (id) =>
+    set((s) => {
+      const combo = getActiveCombo(s);
+      const node = combo?.nodes.find((n) => n.id === id);
+      if (!combo || !node) return s;
+      return {
+        cards: cloneCards(node.cards),
+        combos: s.combos.map((c) => (c.id === combo.id ? { ...c, currentNodeId: id } : c)),
+        selectedId: null,
+      };
+    }),
+
+  createCombo: (name) => {
+    const combo = makeCombo(name, get().cards);
+    set((s) => ({ combos: [...s.combos, combo], activeComboId: combo.id }));
+    return combo.id;
+  },
+
+  renameCombo: (id, name) =>
+    set((s) => ({
+      combos: s.combos.map((c) =>
+        c.id === id ? { ...c, name: name.trim() || c.name } : c,
+      ),
+    })),
+
+  switchCombo: (id) =>
+    set((s) => {
+      const combo = s.combos.find((c) => c.id === id);
+      if (!combo) return s;
+      const node = combo.nodes.find((n) => n.id === combo.currentNodeId) ?? combo.nodes[0];
+      return {
+        activeComboId: id,
+        cards: node ? cloneCards(node.cards) : [],
+        selectedId: null,
+        activeZone: null,
+        heldCardId: null,
+      };
+    }),
+
+  deleteCombo: (id) =>
+    set((s) => {
+      const combo = s.combos.find((c) => c.id === id);
+      if (!combo) return s;
+      const remaining = s.combos.filter((c) => c.id !== id);
+      if (remaining.length === 0) {
+        const replacement = makeCombo('默认展开', s.cards);
+        return {
+          combos: [replacement],
+          activeComboId: replacement.id,
+          selectedId: null,
+        };
+      }
+      if (s.activeComboId !== id) return { combos: remaining };
+      const next = remaining[0];
+      const node = next.nodes.find((n) => n.id === next.currentNodeId) ?? next.nodes[0];
+      return {
+        combos: remaining,
+        activeComboId: next.id,
+        cards: node ? cloneCards(node.cards) : [],
+        selectedId: null,
+        activeZone: null,
+        heldCardId: null,
+      };
+    }),
+
+  branchFromNode: (comboId, nodeId, name) => {
+    let createdId: string | null = null;
+    set((s) => {
+      const combo = s.combos.find((c) => c.id === comboId);
+      const source = combo?.nodes.find((n) => n.id === nodeId);
+      if (!combo || !source) return s;
+      const branchCount = combo.nodes.filter((n) => n.parentId === nodeId).length + 1;
+      const node: SnapshotNode = {
+        id: uid('node'),
+        parentId: nodeId,
+        name: (name ?? '').trim() || `${source.name} · 分支 ${branchCount}`,
+        note: '',
+        cards: cloneCards(source.cards),
+      };
+      createdId = node.id;
+      const isActive = combo.id === s.activeComboId;
+      const combos = s.combos.map((c) =>
+        c.id === combo.id
+          ? { ...c, nodes: [...c.nodes, node], currentNodeId: isActive ? node.id : c.currentNodeId }
+          : c,
+      );
+      return isActive ? { combos, cards: cloneCards(node.cards), selectedId: null } : { combos };
+    });
+    return createdId;
+  },
+
+  pruneNode: (comboId, nodeId) =>
+    set((s) => {
+      const combo = s.combos.find((c) => c.id === comboId);
+      const target = combo?.nodes.find((n) => n.id === nodeId);
+      if (!combo || !target) return s;
+      const removed = descendantIds(combo.nodes, nodeId);
+      const remaining = combo.nodes.filter((n) => !removed.has(n.id));
+      let fallback = combo.currentNodeId;
+      while (fallback && removed.has(fallback)) {
+        fallback = combo.nodes.find((n) => n.id === fallback)?.parentId ?? null;
+      }
+      if (!fallback) fallback = remaining[0]?.id ?? null;
+      const fallbackNode = remaining.find((n) => n.id === fallback);
+      const combos = s.combos.map((c) =>
+        c.id === combo.id ? { ...c, nodes: remaining, currentNodeId: fallback } : c,
+      );
+      if (combo.id !== s.activeComboId) return { combos };
+      return {
+        combos,
+        cards: fallbackNode ? cloneCards(fallbackNode.cards) : [],
+        selectedId: null,
+        activeZone: null,
+        heldCardId: null,
+      };
+    }),
+
+  importDeck: async (text) => {
+    const parsed = parseYdk(text);
+    const entries: DeckEntry[] = [...parsed.main, ...parsed.extra];
+    const passcodes = entries.flatMap((e) => Array(e.count).fill(e.passcode));
+    const infos = await lookupCards(passcodes);
+
+    const s = get();
+    const newCards: CardInstance[] = [];
+    const missing: string[] = [];
+    let mainIndex = 0;
+    let extraIndex = 0;
+    const seenMissing = new Set<string>();
+
+    for (const entry of entries) {
+      const isExtra = entry.section === 'extra';
+      const zone = isExtra ? 'extraDeck' : 'deck';
+      const info = infos[entry.passcode];
+      if (!info?.found && !seenMissing.has(entry.passcode)) {
+        missing.push(entry.passcode);
+        seenMissing.add(entry.passcode);
+      }
+
+      for (let i = 0; i < entry.count; i += 1) {
+        const index = isExtra ? extraIndex++ : mainIndex++;
+        const name = info?.found ? info.name : entry.passcode;
+        newCards.push(
+          makeCard(
+            {
+              cardId: entry.passcode,
+              name,
+              imageUrl: info?.imageUrl ?? '',
+              fallbackText: `${name} / ${entry.passcode}`,
+              description: info?.description ?? '',
+            },
+            zone,
+            s.cards.length + index,
+          ),
+        );
+      }
+    }
+
+    set({ cards: [...s.cards, ...newCards], library: [...s.library, ...newCards] });
+    return {
+      main: parsed.main.reduce((sum, e) => sum + e.count, 0),
+      extra: parsed.extra.reduce((sum, e) => sum + e.count, 0),
+      missing,
+    };
+  },
+
+  toFile: () => {
+    const s = get();
+    return {
+      version: '2.2.0',
+      title: s.title,
+      presetId: s.presetId,
+      board: s.board,
+      library: s.library,
+      combos: s.combos,
+      activeComboId: s.activeComboId,
+    };
+  },
+
+  loadFile: (file) =>
+    set(() => {
+      const legacy = file as SandboxFile & {
+        nodes?: SnapshotNode[];
+        currentNodeId?: string | null;
+      };
+      const savedCombos = Array.isArray(file.combos) ? file.combos : [];
+      let combos: Combo[];
+      if (savedCombos.length > 0) {
+        combos = savedCombos.map((combo) => ({
+          ...combo,
+          name: combo.name || '未命名展开',
+          nodes: Array.isArray(combo.nodes) ? combo.nodes : [],
+          currentNodeId:
+            combo.nodes?.find((n) => n.id === combo.currentNodeId)?.id ??
+            combo.nodes?.[0]?.id ??
+            null,
+        }));
+      } else if (legacy.nodes && legacy.nodes.length > 0) {
+        combos = [
+          {
+            id: uid('combo'),
+            name: '默认展开',
+            nodes: legacy.nodes,
+            currentNodeId:
+              legacy.nodes.find((n) => n.id === legacy.currentNodeId)?.id ??
+              legacy.nodes[0].id,
+          },
+        ];
+      } else {
+        combos = [makeCombo('默认展开', [])];
+      }
+      const activeComboId =
+        file.activeComboId && combos.some((c) => c.id === file.activeComboId)
+          ? file.activeComboId
+          : combos[0].id;
+      const active = combos.find((c) => c.id === activeComboId) ?? combos[0];
+      const node = active.nodes.find((n) => n.id === active.currentNodeId) ?? active.nodes[0];
+      return {
+        title: file.title ?? '未命名沙盘',
+        presetId: file.presetId ?? 'generic',
+        board: file.board ?? YUGIOH_BOARD,
+        library: file.library ?? [],
+        combos,
+        activeComboId,
+        cards: node ? cloneCards(node.cards) : [],
+        selectedId: null,
+        activeZone: null,
+        heldCardId: null,
+      };
+    }),
+
+  clearBoard: () =>
+    set((s) => ({
+      cards: s.cards.map((card) => ({
+        ...card,
+        zone: card.homeZone ?? 'deck',
+        stackIndex: card.homeIndex ?? card.stackIndex,
+        rotation: 0,
+        scale: 1,
+        faceUp: true,
+        defense: false,
+        state: { effectUsed: false, counters: 0, custom: {} },
+      })),
+      selectedId: null,
+      activeZone: null,
+      heldCardId: null,
+      counterMode: false,
+    })),
+
+  clearAll: () => {
+    const combo = makeCombo('默认展开', []);
+    set({
+      cards: [],
+      library: [],
+      combos: [combo],
+      activeComboId: combo.id,
+      selectedId: null,
+      activeZone: null,
+      heldCardId: null,
+      counterMode: false,
+    });
+  },
+
+  reset: () => get().clearAll(),
+}));
+
+export { cardsInZone };
