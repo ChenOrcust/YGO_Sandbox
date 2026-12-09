@@ -91,6 +91,7 @@
 ### 发行配置
 
 - `package.json` 配置 Windows x64 NSIS 安装包，产物名为 `YGO-Combo-Sandbox-Setup-<version>.exe`。
+- 安装包内置 Electron 35 运行时和 Vite 构建后的前端资源，目标电脑无需 Node.js / npm。
 - `.github/workflows/release.yml` 在推送 `v*` 标签时自动构建并上传到 GitHub Release。
 - `CHANGELOG.md` 作为 Release 正文；`docs/RELEASE.md` 记录完整发布流程。
 

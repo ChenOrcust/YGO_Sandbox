@@ -6,7 +6,7 @@
 
 ## 下载安装包
 
-Windows x64 用户可以直接从 [GitHub Releases](https://github.com/ChenOrcust/YGO_Sandbox/releases) 下载 `YGO-Combo-Sandbox-Setup-<版本>.exe` 安装包。首次运行如果弹出 Windows SmartScreen 提示，请选择“更多信息”后继续运行；当前安装包尚未进行代码签名。
+Windows x64 用户可以直接从 [GitHub Releases](https://github.com/ChenOrcust/YGO_Sandbox/releases) 下载 `YGO-Combo-Sandbox-Setup-<版本>.exe` 安装包。安装包已内置 Electron 运行时和前端依赖，用户电脑不需要安装 Node.js/npm 或其他运行环境。首次运行如果弹出 Windows SmartScreen 提示，请选择“更多信息”后继续运行；当前安装包尚未进行代码签名。
 
 也可以按下面的说明从源码运行或自行打包。
 

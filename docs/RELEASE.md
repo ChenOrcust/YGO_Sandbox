@@ -98,15 +98,16 @@ git tag -d v0.1.0
 git push origin :refs/tags/v0.1.0
 ```
 
-**本地打包卡在下载 Electron？**  
-可设置 Electron 镜像后重试：
+**本地打包卡在下载 Electron / electron-builder 二进制？**  
+可同时设置两个镜像后重试：
 
 ```powershell
 $env:ELECTRON_MIRROR='https://npmmirror.com/mirrors/electron/'
+$env:ELECTRON_BUILDER_BINARIES_MIRROR='https://npmmirror.com/mirrors/electron-builder-binaries/'
 npm run dist
 ```
 
-GitHub Actions 运行环境不需要设置镜像。
+GitHub Actions 运行环境通常不需要设置镜像。
 
 **安装包被 Windows Defender 拦截？**  
 Electron 应用未做代码签名时可能出现 SmartScreen 提示。可选择“更多信息”后继续运行。后续如需消除提示，需要购买代码签名证书并在工作流中配置签名。
