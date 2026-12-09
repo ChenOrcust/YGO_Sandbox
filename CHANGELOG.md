@@ -1,5 +1,14 @@
 # 更新日志
 
+## v0.1.2 - 2026-12-09
+
+修复自动发布流水线的依赖下载问题。
+
+### 变更
+
+- GitHub Actions 打包步骤增加 Electron 与 electron-builder 二进制镜像，避免 CI 下载超时导致构建失败。
+- 重新触发 Windows x64 NSIS 安装包构建与 GitHub Release 上传。
+
 ## v0.1.1 - 2026-12-09
 
 修正首个版本的发布流程，并通过标签触发 GitHub Actions 生成正式 Release。

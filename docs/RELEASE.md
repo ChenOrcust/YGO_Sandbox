@@ -42,10 +42,10 @@
 
 ```bash
 git add .
-git commit -m "Release v0.1.1"
-git tag v0.1.1
+git commit -m "Release v0.1.2"
+git tag v0.1.2
 git push origin main
-git push origin v0.1.1
+git push origin v0.1.2
 ```
 
 推送标签后，打开：
@@ -94,8 +94,8 @@ Get-FileHash .\YGO-Combo-Sandbox-Setup-0.1.1.exe -Algorithm SHA256
 删除本地与远端标签后重新推送，或改用新版本号：
 
 ```bash
-git tag -d v0.1.1
-git push origin :refs/tags/v0.1.1
+git tag -d v0.1.2
+git push origin :refs/tags/v0.1.2
 ```
 
 **本地打包卡在下载 Electron / electron-builder 二进制？**  
@@ -107,7 +107,7 @@ $env:ELECTRON_BUILDER_BINARIES_MIRROR='https://npmmirror.com/mirrors/electron-bu
 npm run dist
 ```
 
-GitHub Actions 运行环境通常不需要设置镜像。
+GitHub Actions 工作流已经在 `.github/workflows/release.yml` 中配置了这两个镜像。
 
 **安装包被 Windows Defender 拦截？**  
 Electron 应用未做代码签名时可能出现 SmartScreen 提示。可选择“更多信息”后继续运行。后续如需消除提示，需要购买代码签名证书并在工作流中配置签名。

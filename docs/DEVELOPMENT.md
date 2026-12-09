@@ -1124,8 +1124,8 @@ npm run dist
 5. 创建并推送标签：
 
    ```bash
-   git tag v0.1.1
-   git push origin v0.1.1
+   git tag v0.1.2
+   git push origin v0.1.2
    ```
 
 6. 等待 `.github/workflows/release.yml` 完成。
