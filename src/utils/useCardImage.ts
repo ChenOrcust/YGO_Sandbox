@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import { useSandbox } from '../store/useSandbox';
 import type { CardInstance } from '../types';
-import { findNormalCardImage } from './cardLookup';
+import { findNormalCardImage, resolveCardImage } from './cardLookup';
 
 export interface CardImageState {
   url: string;
@@ -8,42 +9,55 @@ export interface CardImageState {
 }
 
 export function useCardImage(card: CardInstance | null | undefined): CardImageState {
-  const source = card?.imageUrl ?? '';
+  const imageSource = useSandbox((s) => s.imageSource);
+  const gameDirectory = useSandbox((s) => s.gameDirectory);
   const cardId = card?.cardId ?? '';
   const originalCardId = card?.originalCardId ?? '';
+  const altArtId = card?.altArtId ?? '';
+  const source = card?.imageUrl ?? '';
   const [state, setState] = useState<CardImageState>({ url: source, failed: false });
 
   useEffect(() => {
-    setState({ url: source, failed: false });
-    if (!source) return;
-
     let cancelled = false;
-    const image = new window.Image();
+    setState({ url: '', failed: false });
+    if (!card) return;
 
-    image.onerror = () => {
+    const load = (url: string) =>
+      new Promise<boolean>((resolve) => {
+        const image = new window.Image();
+        image.onload = () => resolve(true);
+        image.onerror = () => resolve(false);
+        image.src = url;
+      });
+
+    void (async () => {
+      const primary = await resolveCardImage(card, { imageSource, gameDirectory });
       if (cancelled) return;
-      findNormalCardImage(cardId, originalCardId).then((fallback) => {
+      if (!primary) {
+        setState({ url: '', failed: true });
+        return;
+      }
+      if (await load(primary)) {
+        if (!cancelled) setState({ url: primary, failed: false });
+        return;
+      }
+
+      if (imageSource === 'remote' && !primary.startsWith('data:')) {
+        const fallback = await findNormalCardImage(cardId, originalCardId);
         if (cancelled) return;
-        if (!fallback) {
-          setState({ url: '', failed: true });
+        if (fallback && fallback !== primary && (await load(fallback))) {
+          if (!cancelled) setState({ url: fallback, failed: false });
           return;
         }
-        setState({ url: fallback, failed: false });
-        const fallbackImage = new window.Image();
-        fallbackImage.onerror = () => {
-          if (!cancelled) setState({ url: '', failed: true });
-        };
-        fallbackImage.src = fallback;
-      });
-    };
+      }
 
-    image.src = source;
+      if (!cancelled) setState({ url: '', failed: true });
+    })();
+
     return () => {
       cancelled = true;
-      image.onload = null;
-      image.onerror = null;
     };
-  }, [source, cardId, originalCardId]);
+  }, [cardId, originalCardId, altArtId, source, imageSource, gameDirectory]);
 
   return state;
 }

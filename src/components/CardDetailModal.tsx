@@ -41,7 +41,12 @@ export function CardDetailModal({ cardId, onClose }: CardDetailModalProps) {
   };
 
   const handleSave = () => {
-    updateCardInfo(cardId, { name, description, imageUrl });
+    updateCardInfo(cardId, {
+      name,
+      description,
+      imageUrl,
+      customImageRef: imageUrl ? card.customImageRef : undefined,
+    });
     onClose();
   };
 

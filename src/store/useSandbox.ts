@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { YUGIOH_BOARD } from '../presets/yugioh';
-import type { Board, CardInstance, Combo, DeckEntry, SandboxFile, SnapshotNode } from '../types';
+import type { Board, CardInstance, Combo, DeckEntry, ImageSource, SandboxFile, SnapshotNode } from '../types';
 import { lookupCards } from '../utils/cardLookup';
 import { parseYdk } from '../utils/ydk';
 
@@ -45,8 +45,15 @@ interface SandboxState {
   filePath: string | null;
   snapshotName: string;
   undoStack: HistoryEntry[];
+  imageSource: ImageSource;
+  gameDirectory: string;
+  gameName: string;
   setFilePath: (filePath: string | null) => void;
+  setTitle: (title: string) => void;
   setSnapshotName: (name: string) => void;
+  setImageSource: (source: ImageSource) => void;
+  setGameDirectory: (directory: string) => void;
+  setGameName: (name: string) => void;
   undo: () => void;
   addCard: (init?: Partial<CardInstance>) => void;
   selectCard: (id: string | null) => void;
@@ -55,12 +62,16 @@ interface SandboxState {
   setCounterMode: (on: boolean) => void;
   placeCard: (id: string, zone: string, stackIndex?: number) => void;
   shiftStack: (id: string, direction: -1 | 1) => void;
+  reorderCard: (id: string, targetId: string) => void;
   removeSelected: () => void;
   toggleFaceUp: (id: string) => void;
   toggleDefense: (id: string) => void;
   setCounter: (id: string, counters: number) => void;
   toggleEffectUsed: (id: string) => void;
-  updateCardInfo: (id: string, info: { name?: string; imageUrl?: string; description?: string }) => void;
+  updateCardInfo: (
+    id: string,
+    info: { name?: string; imageUrl?: string; description?: string; customImageRef?: string },
+  ) => void;
   addSnapshot: (name: string, note?: string) => void;
   gotoNode: (id: string) => void;
   createCombo: (name: string) => string;
@@ -180,9 +191,16 @@ export const useSandbox = create<SandboxState>()((rawSet, get) => {
     filePath: null,
     snapshotName: '',
     undoStack: [],
+    imageSource: 'remote',
+    gameDirectory: '',
+    gameName: 'ygopro2',
 
     setFilePath: (filePath) => set({ filePath }),
+    setTitle: (title) => rawSet({ title }),
     setSnapshotName: (snapshotName) => set({ snapshotName }),
+    setImageSource: (imageSource) => set({ imageSource }),
+    setGameDirectory: (gameDirectory) => set({ gameDirectory }),
+    setGameName: (gameName) => set({ gameName }),
     undo: () =>
       rawSet((s) => {
         const previous = s.undoStack[s.undoStack.length - 1];
@@ -201,7 +219,8 @@ export const useSandbox = create<SandboxState>()((rawSet, get) => {
     set((s) => {
       const zone = init?.zone ?? 'deck';
       const siblings = cardsInZone(s.cards, zone);
-      const card = makeCard(init ?? {}, zone, siblings.length);
+      const nextStackIndex = siblings.reduce((max, c) => Math.max(max, c.stackIndex), -1) + 1;
+      const card = makeCard(init ?? {}, zone, nextStackIndex);
       return {
         cards: [...s.cards, card],
         library: [...s.library, card],
@@ -225,9 +244,13 @@ export const useSandbox = create<SandboxState>()((rawSet, get) => {
     set((s) => {
       const card = s.cards.find((c) => c.instanceId === id);
       if (!card) return s;
-      const siblings = cardsInZone(s.cards, zone).filter((c) => c.instanceId !== id);
-      const target = stackIndex ?? siblings.length;
-      const reordered = siblings.map((c, i) => ({ ...c, stackIndex: i >= target ? i + 1 : i }));
+      const siblings = cardsInZone(s.cards, zone)
+        .filter((c) => c.instanceId !== id)
+        .map((c, index) => ({ ...c, stackIndex: index }));
+      const target = Math.min(Math.max(stackIndex ?? siblings.length, 0), siblings.length);
+      const reordered = siblings.map((c, i) =>
+        i >= target ? { ...c, stackIndex: i + 1 } : c,
+      );
       return {
         cards: s.cards.map((c) => {
           if (c.instanceId === id) return { ...c, zone, stackIndex: target };
@@ -254,6 +277,29 @@ export const useSandbox = create<SandboxState>()((rawSet, get) => {
           if (c.instanceId === siblings[swapIndex].instanceId) return { ...c, stackIndex: aIndex };
           return c;
         }),
+      };
+    }),
+
+  reorderCard: (id, targetId) =>
+    set((s) => {
+      const card = s.cards.find((c) => c.instanceId === id);
+      if (!card || id === targetId) return s;
+      const visual = cardsInZone(s.cards, card.zone).slice().reverse();
+      const from = visual.findIndex((c) => c.instanceId === id);
+      const target = visual.findIndex((c) => c.instanceId === targetId);
+      if (from < 0 || target < 0) return s;
+
+      const [dragged] = visual.splice(from, 1);
+      visual.splice(target, 0, dragged);
+      const stackIndexes = new Map(
+        visual.map((item, index) => [item.instanceId, visual.length - 1 - index]),
+      );
+      return {
+        cards: s.cards.map((c) => {
+          const next = stackIndexes.get(c.instanceId);
+          return next === undefined ? c : { ...c, stackIndex: next };
+        }),
+        selectedId: id,
       };
     }),
 
@@ -468,9 +514,8 @@ export const useSandbox = create<SandboxState>()((rawSet, get) => {
     const parsed = parseYdk(text);
     const entries: DeckEntry[] = [...parsed.main, ...parsed.extra];
     const passcodes = entries.flatMap((e) => Array(e.count).fill(e.passcode));
-    const infos = await lookupCards(passcodes);
+    const infos = await lookupCards(passcodes, { gameDirectory: get().gameDirectory });
 
-    const s = get();
     const newCards: CardInstance[] = [];
     const missing: string[] = [];
     let mainIndex = 0;
@@ -506,13 +551,20 @@ export const useSandbox = create<SandboxState>()((rawSet, get) => {
               description: info?.description ?? '',
             },
             zone,
-            s.cards.length + index,
+            index,
           ),
         );
       }
     }
 
-    set({ cards: [...s.cards, ...newCards], library: [...s.library, ...newCards] });
+    set({
+      cards: newCards,
+      library: newCards,
+      selectedId: null,
+      activeZone: null,
+      heldCardId: null,
+      counterMode: false,
+    });
     return {
       main: parsed.main.reduce((sum, e) => sum + e.count, 0),
       extra: parsed.extra.reduce((sum, e) => sum + e.count, 0),
@@ -523,7 +575,7 @@ export const useSandbox = create<SandboxState>()((rawSet, get) => {
   toFile: () => {
     const s = get();
     return {
-      version: '2.2.0',
+      version: '2.3.0',
       title: s.title,
       presetId: s.presetId,
       board: s.board,

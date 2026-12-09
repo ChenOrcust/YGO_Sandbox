@@ -1,0 +1,48 @@
+name: Release Windows Installer
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build and package Windows installer
+        run: npm run dist
+
+      - name: Generate SHA256 checksum
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path release -Filter *.exe | Select-Object -First 1
+          if (-not $exe) { throw 'No Windows installer found in release/.' }
+          $hash = Get-FileHash -Algorithm SHA256 $exe.FullName
+          "$($hash.Hash.ToUpper())  $($exe.Name)" | Out-File -FilePath "$($exe.FullName).sha256" -Encoding ascii
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          body_path: CHANGELOG.md
+          files: |
+            release/*.exe
+            release/*.sha256
+          fail_on_unmatched_files: true

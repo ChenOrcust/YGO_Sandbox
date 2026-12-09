@@ -5,11 +5,13 @@ import { CardDetailModal } from './components/CardDetailModal';
 import { CounterDialog } from './components/CounterDialog';
 import { ExpansionTreeModal } from './components/ExpansionTreeModal';
 import { MissingCardsDialog } from './components/MissingCardsDialog';
+import { SettingsModal } from './components/SettingsModal';
 import { SnapshotPanel } from './components/SnapshotPanel';
 import { Toolbar } from './components/Toolbar';
 import { ZoneGridModal } from './components/ZoneGridModal';
 import { useSandbox } from './store/useSandbox';
-import type { SandboxFile } from './types';
+import type { AppSettings, SandboxFile } from './types';
+import { createBundle, hydrateBundle } from './utils/sandboxBundle';
 import './styles.css';
 
 interface ContextTarget {
@@ -19,6 +21,14 @@ interface ContextTarget {
 }
 
 const AUTOSAVE_KEY = 'ygo-sandbox-autosave';
+const SETTINGS_KEY = 'ygo-sandbox-settings';
+
+function titleFromPath(filePath?: string): string | null {
+  if (!filePath) return null;
+  const base = filePath.split(/[\\/]/).pop() ?? '';
+  const title = base.replace(/\.(json|zip)$/i, '').trim();
+  return title || null;
+}
 
 async function saveAutoSandbox(file: SandboxFile) {
   if (window.sandboxAPI?.autoSaveJson) {
@@ -88,8 +98,9 @@ export default function App() {
   const [detailTargetId, setDetailTargetId] = useState<string | null>(null);
   const [missingCards, setMissingCards] = useState<string[]>([]);
   const [treeOpen, setTreeOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const saveSandbox = useCallback(async () => {
+  const persistSandbox = useCallback(async (saveAs: boolean) => {
     const focus = captureFocus();
     try {
       const state = useSandbox.getState();
@@ -99,8 +110,25 @@ export default function App() {
         downloadSandbox(file, name);
         return;
       }
-      const result = await window.sandboxAPI.saveJson(file, name, state.filePath ?? undefined);
+      const bundle = createBundle(file);
+      const result = await window.sandboxAPI.saveJson(
+        bundle.file,
+        name,
+        saveAs ? undefined : (state.filePath ?? undefined),
+        bundle.assets,
+      );
       if (!result.ok || !result.filePath) return;
+      const nextTitle = titleFromPath(result.filePath);
+      if (nextTitle && nextTitle !== useSandbox.getState().title) {
+        useSandbox.getState().setTitle(nextTitle);
+        const updated = createBundle(useSandbox.getState().toFile());
+        await window.sandboxAPI.saveJson(
+          updated.file,
+          `${nextTitle}.json`,
+          result.filePath,
+          updated.assets,
+        );
+      }
       const auto = await window.sandboxAPI.getAutoSavePath?.();
       useSandbox
         .getState()
@@ -112,13 +140,29 @@ export default function App() {
     }
   }, []);
 
+  const saveSandbox = useCallback(() => persistSandbox(false), [persistSandbox]);
+  const saveAsSandbox = useCallback(() => persistSandbox(true), [persistSandbox]);
+
+  const newSandbox = useCallback(() => {
+    if (!window.confirm('新建沙盘？当前沙盘会被清空并解除文件绑定，已保存的 JSON 文件不受影响。')) {
+      return;
+    }
+    const state = useSandbox.getState();
+    state.clearAll();
+    state.setTitle('未命名沙盘');
+    state.setFilePath(null);
+  }, []);
+
   const openSandbox = useCallback(async () => {
     const focus = captureFocus();
     try {
       if (!window.sandboxAPI?.openJson) return;
       const result = await window.sandboxAPI.openJson();
       if (!result.ok || !result.data) return;
-      useSandbox.getState().loadFile(result.data as SandboxFile);
+      const file = hydrateBundle(result.data as SandboxFile, result.assets ?? {});
+      useSandbox.getState().loadFile(file);
+      const nextTitle = titleFromPath(result.filePath);
+      if (nextTitle) useSandbox.getState().setTitle(nextTitle);
       const auto = await window.sandboxAPI.getAutoSavePath?.();
       useSandbox
         .getState()
@@ -138,6 +182,28 @@ export default function App() {
 
   const undoSandbox = useCallback(() => {
     useSandbox.getState().undo();
+  }, []);
+
+  useEffect(() => {
+    void (async () => {
+      let settings: Partial<AppSettings> | null = null;
+      try {
+        if (window.sandboxAPI?.loadSettings) {
+          const result = await window.sandboxAPI.loadSettings();
+          if (result.ok && result.settings) settings = result.settings as Partial<AppSettings>;
+        } else {
+          const text = localStorage.getItem(SETTINGS_KEY);
+          if (text) settings = JSON.parse(text) as Partial<AppSettings>;
+        }
+      } catch {
+        settings = null;
+      }
+      if (!settings) return;
+      const state = useSandbox.getState();
+      if (settings.imageSource) state.setImageSource(settings.imageSource);
+      if (typeof settings.gameDirectory === 'string') state.setGameDirectory(settings.gameDirectory);
+      if (typeof settings.gameName === 'string') state.setGameName(settings.gameName);
+    })();
   }, []);
 
   useEffect(() => {
@@ -214,8 +280,11 @@ export default function App() {
       <Toolbar
         onMissingCards={setMissingCards}
         onOpenTree={() => setTreeOpen(true)}
+        onNew={newSandbox}
         onSave={() => void saveSandbox()}
+        onSaveAs={() => void saveAsSandbox()}
         onOpen={() => void openSandbox()}
+        onOpenSettings={() => setSettingsOpen(true)}
       />
       <div className="workspace">
         <div className="canvas-wrap">
@@ -240,6 +309,7 @@ export default function App() {
       />
       <CardDetailModal cardId={detailTargetId} onClose={() => setDetailTargetId(null)} />
       <MissingCardsDialog passcodes={missingCards} onClose={() => setMissingCards([])} />
+      {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
       {treeOpen && <ExpansionTreeModal onClose={() => setTreeOpen(false)} />}
     </div>
   );

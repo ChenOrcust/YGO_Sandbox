@@ -5,3 +5,4 @@ release/
 .DS_Store
 .sandbox-autosave.json
 .sandbox-autosave.json.tmp
+.sandbox-settings.json

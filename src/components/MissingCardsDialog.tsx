@@ -54,6 +54,7 @@ export function MissingCardsDialog({ passcodes, onClose }: MissingCardsDialogPro
           name: row.name.trim() || row.passcode,
           description: row.description,
           imageUrl: row.imageUrl,
+          customImageRef: undefined,
         });
       }
     }

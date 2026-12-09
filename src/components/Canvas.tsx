@@ -9,6 +9,21 @@ const CARD_H = 96;
 const CARD_BACK = './card-back.jpg';
 const BACK_RATIO = 400 / 580;
 
+const THEME = {
+  stage: '#101426',
+  region: '#232b4f',
+  regionBorder: '#53649b',
+  regionActive: '#f2d78c',
+  label: '#9aa8cf',
+  card: '#fdfaf2',
+  cardText: '#20243a',
+  cardBorder: '#7b86ab',
+  cardSelected: '#f2d78c',
+  shadow: '#050817',
+  effect: '#4fd1a5',
+  counter: '#ff6b7f',
+};
+
 const BACK_ZONES = new Set(['deck', 'extraDeck']);
 
 function useImage(src: string | null): HTMLImageElement | null {
@@ -77,24 +92,26 @@ function CardView({
       <Rect
         width={CARD_W}
         height={CARD_H}
-        fill="#fdfaf2"
-        stroke={selected || held ? '#ffb648' : '#5a6478'}
+        fill={THEME.card}
+        stroke={selected || held ? THEME.cardSelected : THEME.cardBorder}
         strokeWidth={selected || held ? 3 : 1}
         cornerRadius={5}
-        shadowBlur={4}
+        shadowColor={THEME.shadow}
+        shadowBlur={6}
+        shadowOffsetY={2}
       />
       {showBack && backImg ? (
         <KonvaImage image={backImg} width={CARD_W - 6} height={CARD_H - 6} x={3} y={3} />
       ) : img ? (
         <KonvaImage image={img} width={CARD_W - 6} height={CARD_H - 6} x={3} y={3} />
       ) : (
-        <Text x={5} y={12} width={CARD_W - 10} text={card.name} fontSize={11} fill="#222" align="center" />
+        <Text x={5} y={12} width={CARD_W - 10} text={card.name} fontSize={11} fill={THEME.cardText} align="center" />
       )}
       {card.state.effectUsed && (
-        <Text x={4} y={CARD_H - 34} text="已发动" fontSize={9} fill="#2ecc71" />
+        <Text x={4} y={CARD_H - 34} text="已发动" fontSize={9} fill={THEME.effect} />
       )}
       {card.state.counters > 0 && (
-        <Text x={4} y={CARD_H - 20} text={`指示物 ${card.state.counters}`} fontSize={9} fill="#e74c3c" />
+        <Text x={4} y={CARD_H - 20} text={`指示物 ${card.state.counters}`} fontSize={9} fill={THEME.counter} />
       )}
     </Group>
   );
@@ -152,9 +169,17 @@ function RegionView({
   const spacing = isHand ? Math.min(CARD_W + 4, (region.w - 12) / Math.max(cards.length, 1)) : CARD_W + 6;
   const perRow = Math.max(1, Math.floor((region.w - 12) / (CARD_W + 6)));
 
-  // slot 格子：只显示最上层一张；list：显示卡背标识；hand：直接铺开
-  const topCard = cards.length > 0 ? cards[cards.length - 1] : null;
+  // slot 格子：只显示 stackIndex 最大的一张；list：显示卡背标识；hand：直接铺开
+  const topCard = cards.reduce<CardInstance | null>(
+    (top, card) => (!top || card.stackIndex > top.stackIndex ? card : top),
+    null,
+  );
   const displayCards = isHand ? cards.slice(-20) : !isList && topCard ? [topCard] : [];
+
+  const handleCardPick = (card: CardInstance) => {
+    if (heldCardId) onRegionClick(region.id);
+    else onCardPick(card.instanceId);
+  };
 
   return (
     <Group onClick={() => onRegionClick(region.id)} onTap={() => onRegionClick(region.id)}>
@@ -163,18 +188,21 @@ function RegionView({
         y={region.y}
         width={region.w}
         height={region.h}
-        fill={region.color ?? '#2c3350'}
-        stroke={isActive ? '#ffb648' : '#4a5573'}
-        strokeWidth={isActive ? 2 : 1}
+        fill={region.color ?? THEME.region}
+        stroke={isActive ? THEME.regionActive : THEME.regionBorder}
+        strokeWidth={isActive ? 2.5 : 1}
         cornerRadius={6}
-        opacity={0.85}
+        opacity={0.9}
+        shadowColor={THEME.shadow}
+        shadowBlur={isActive ? 10 : 4}
+        shadowOpacity={isActive ? 0.6 : 0.35}
       />
       <Text
         x={region.x + 6}
         y={region.y + 4}
         text={`${region.name} (${cards.length})${totalCounters > 0 ? ` · 指示物 ${totalCounters}` : ''}`}
         fontSize={10}
-        fill="#9fb0d4"
+        fill={THEME.label}
         listening={false}
       />
       {BACK_ZONES.has(region.id) && <ZoneBackMark region={region} />}
@@ -189,7 +217,7 @@ function RegionView({
               cy={region.y + 20 + (region.h - 20) / 2}
               selected={card.instanceId === selectedId}
               held={card.instanceId === heldCardId}
-              onPick={() => onCardPick(card.instanceId)}
+              onPick={() => handleCardPick(card)}
               onContext={(cx, cy) => onCardContext(card.instanceId, cx, cy)}
             />
           );
@@ -202,7 +230,7 @@ function RegionView({
             cy={region.y + 20 + (region.h - 20) / 2}
             selected={card.instanceId === selectedId}
             held={card.instanceId === heldCardId}
-            onPick={() => onCardPick(card.instanceId)}
+            onPick={() => handleCardPick(card)}
             onContext={(cx, cy) => onCardContext(card.instanceId, cx, cy)}
           />
         );
@@ -299,7 +327,7 @@ export function Canvas({ onCounterCard, onCardContext }: CanvasProps) {
         }}
       >
         <Layer>
-          <Rect x={0} y={0} width={board.width} height={board.height} fill="#1e2230" />
+          <Rect x={0} y={0} width={board.width} height={board.height} fill={THEME.stage} />
           {board.regions.map((region) => (
             <RegionView
               key={region.id}
@@ -322,13 +350,15 @@ export function Canvas({ onCounterCard, onCardContext }: CanvasProps) {
               <Rect
                 width={CARD_W}
                 height={CARD_H}
-                fill="#fdfaf2"
-                stroke="#ffb648"
+                fill={THEME.card}
+                stroke={THEME.cardSelected}
                 strokeWidth={3}
                 cornerRadius={5}
-                shadowBlur={10}
+                shadowColor={THEME.shadow}
+                shadowBlur={12}
+                shadowOffsetY={3}
               />
-              <Text x={5} y={40} width={CARD_W - 10} text={heldCard.name} fontSize={11} fill="#222" align="center" />
+              <Text x={5} y={40} width={CARD_W - 10} text={heldCard.name} fontSize={11} fill={THEME.cardText} align="center" />
             </Group>
           )}
         </Layer>

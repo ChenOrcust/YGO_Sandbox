@@ -1,4 +1,4 @@
-import { cardsInZone, useSandbox } from '../store/useSandbox';
+import { useSandbox } from '../store/useSandbox';
 
 export interface CardContextMenuProps {
   cardId: string | null;
@@ -22,9 +22,6 @@ export function CardContextMenu({ cardId, x, y, onClose, onShowMaterials, onView
   const card = cards.find((c) => c.instanceId === cardId);
   if (!card) return null;
 
-  const stack = cardsInZone(cards, card.zone);
-  const isLayered = stack.length > 1;
-
   const act = (fn: () => void) => {
     setHeldCard(null);
     fn();
@@ -45,9 +42,7 @@ export function CardContextMenu({ cardId, x, y, onClose, onShowMaterials, onView
         <button onClick={() => act(() => toggleFaceUp(cardId))}>
           {card.faceUp ? '变为里侧表示' : '变为表侧表示'}
         </button>
-        {isLayered && (
-          <button onClick={() => act(() => onShowMaterials(card.zone))}>超量素材…</button>
-        )}
+        <button onClick={() => act(() => onShowMaterials(card.zone))}>超量素材…</button>
         <button onClick={() => act(() => setCounterMode(true))}>设置指示物…</button>
         <button
           className="danger"

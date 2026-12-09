@@ -18,15 +18,15 @@
 4. `src/components/Canvas.tsx`：场地交互和卡片渲染。
 5. `src/components/ExpansionTreeModal.tsx`：展开树图形界面。
 6. `src/presets/yugioh.ts`：场地布局。
-7. `package.json`：脚本和待重命名字段。
+7. `package.json` / `.github/workflows/release.yml`：脚本、产品元数据与发布流程。
 
 可以直接把下面这段发给新对话：
 
 ```text
 请继续这个游戏王卡牌沙盘项目。docs/DEVELOPMENT.md 是作者交接文档，请先完整阅读。
-当前项目已经完成：卡片摆放/状态/卡背、卡片效果描述编辑、YDK导入与DIY补全、多Combo展开链、SVG展开树。
-当前待办：手动清除旧.git、重新git init、重命名项目为 YGO_Combo_Sandbox / ygo-combo-sandbox / YGO Combo Sandbox。
-最新布局：额外怪兽区已拆成两个100×122格子，位于怪兽区2和怪兽区4上方。
+当前项目已经完成：卡片摆放/状态/卡背、卡片效果描述编辑、YDK导入与DIY补全、多Combo展开链、SVG展开树、本地/远程卡图、JSON+.assets存档、Master Duel风格UI、Windows安装包与GitHub Release工作流。
+当前待办：确认 CHANGELOG 与版本一致，提交代码并推送 v<version> 标签触发自动发布。
+项目显示名已统一为 YGO Combo Sandbox，npm 包名为 ygo-combo-sandbox。
 ```
 
 ---
@@ -60,7 +60,10 @@
 - YDK 导入与缺失卡补全。
 - 多 Combo 数据模型。
 - SVG 展开树弹窗。
-- JSON 保存 / 打开。
+- JSON 保存 / 打开 / 新建 / 另存。
+- 本地 / 远程卡图来源、异画原版定位与 `expansions` 先行卡读取。
+- Master Duel 风格 UI。
+- Windows NSIS 安装包配置与 GitHub Actions 自动发布工作流。
 - 最近一次构建：`npm run build` 通过，仅有 bundle 体积提示。
 
 ### 最近一次功能变更
@@ -72,43 +75,54 @@
 
 二者都与主要格子一样大：`100 × 122`，分别位于怪兽区2和怪兽区4上方。
 
+### 最新界面与标题变更
+
+- 工具栏新增「新建沙盘」与「另存沙盘」。
+  - 新建会清空卡片/Combo、标题重置为“未命名沙盘”、解除 `filePath`；已保存的 JSON 不受影响。
+  - 另存会强制走保存对话框，写入新 JSON 和同名 `.assets`；原文件不覆盖，当前 `filePath` 切换到新路径。
+- 打开 JSON 后，工具栏中主标题下方会显示文件名（去掉扩展名），不再固定显示“未命名沙盘”。
+- 首次保存或另存为后，同样会更新标题，并把新标题写回 JSON 的 `title` 字段。
+- `setTitle()` 使用 `rawSet()`，标题变化不进入撤销栈。
+- 浏览器调试模式从 `<input type="file">` 导入 JSON 时，也会按文件名更新标题。
+- 全站 UI 已切换为参考 Master Duel 氛围的深蓝紫 / 金色 / 蓝色配色；CSS 颜色集中在 `src/styles.css` 的 `--md-*` 变量中，Konva 画布颜色集中在 `src/components/Canvas.tsx` 的 `THEME` 常量中。
+- 场上叠放：后放的卡位于顶层；手持卡点击已有卡片可直接叠放；右键任意卡都可打开所在区域的卡片列表。
+- 项目显示名已统一为 `YGO Combo Sandbox`，npm 包名为 `ygo-combo-sandbox`。
+
+### 发行配置
+
+- `package.json` 配置 Windows x64 NSIS 安装包，产物名为 `YGO-Combo-Sandbox-Setup-<version>.exe`。
+- `.github/workflows/release.yml` 在推送 `v*` 标签时自动构建并上传到 GitHub Release。
+- `CHANGELOG.md` 作为 Release 正文；`docs/RELEASE.md` 记录完整发布流程。
+
 ### 当前待办
 
-1. 用户手动删除旧 `.git`。
-2. 重新 `git init -b main`。
-3. 重命名项目。
-4. 更新项目各处名称。
-5. 重新构建。
-6. 后续可上传到 GitHub。
+1. 确认 `CHANGELOG.md` 的版本内容与 `package.json` 一致。
+2. 提交代码并推送 `v<version>` 标签触发自动发布。
+3. 在 GitHub Release 页面确认安装包和 SHA256 校验文件。
+4. 后续可补充代码签名和 macOS / Linux 构建。
 
 ---
 
 ## 3. 推荐命名
 
-推荐采用：
+当前采用：
 
 | 用途 | 名称 |
 | --- | --- |
-| 文件夹 | `YGO_Combo_Sandbox` |
+| 本地文件夹 | `YGO_Sandbox`（历史目录名，暂不强制修改） |
 | npm 包名 | `ygo-combo-sandbox` |
 | 应用显示名 | `YGO Combo Sandbox` |
 | Electron appId | `com.cardsandbox.ygo` |
-| GitHub 仓库名 | `ygo-combo-sandbox` |
+| GitHub 仓库名 | `YGO_Sandbox` |
 
-当前代码中仍是旧名称，重命名时需要同步修改：
+已同步到：
 
-- `package.json`
-  - `name`: `card-sandbox`
-  - `build.appId`: `com.cardsandbox.app`
-  - `build.productName`: `Card Sandbox`
+- `package.json` / `package-lock.json`
 - `index.html`
-  - `<title>Card Sandbox</title>`
 - `electron/main.cjs`
-  - `title: 'Card Sandbox'`
-- `docs/DEVELOPMENT.md`
-  - 标题、路径、当前状态说明
 - `README.md`
-  - 面向使用者的名称与介绍
+- `docs/DEVELOPMENT.md`
+- Windows 安装包文件名与快捷方式名称
 
 ---
 
@@ -131,6 +145,9 @@
 
 ```text
 YGO_Sandbox/
+├─ .github/
+│  └─ workflows/
+│     └─ release.yml        # 推送 v* 标签后构建并发布 GitHub Release
 ├─ electron/
 │  ├─ main.cjs               # Electron 主进程：窗口、JSON 文件对话框、fetch 代理
 │  └─ preload.cjs            # contextBridge：sandboxAPI.saveJson/openJson/getAutoSavePath/autoSaveJson/loadAutoSave/fetchUrl
@@ -154,6 +171,7 @@ YGO_Sandbox/
 │  │  ├─ ExpansionTreeModal.tsx      # SVG 图形化展开树
 │  │  ├─ MissingCardsDialog.tsx      # YDK 先行卡/DIY 卡信息补全
 │  │  ├─ NodeMenu.tsx                # 节点右键重命名/备注面板
+│  │  ├─ SettingsModal.tsx           # 卡图来源与游戏目录设置
 │  │  ├─ SnapshotPanel.tsx           # 侧栏当前 Combo 节点列表
 │  │  ├─ Toolbar.tsx                 # 工具栏：导入、添加卡、快照、Combo 管理、保存/打开
 │  │  └─ ZoneGridModal.tsx           # 卡组/墓地/除外/叠放卡列表
@@ -162,11 +180,14 @@ YGO_Sandbox/
 │  ├─ store/
 │  │  └─ useSandbox.ts        # Zustand 全局状态与所有业务操作
 │  └─ utils/
-│     ├─ cardLookup.ts        # 在线卡名/效果查询、普通卡图兜底解析
-│     ├─ useCardImage.ts      # 卡图主图失败时切换普通版卡图
+│     ├─ cardLookup.ts        # 在线卡名/效果查询、原版定位、本地/远程卡图解析
+│     ├─ sandboxBundle.ts     # JSON 与 DIY 素材的打包/还原
+│     ├─ useCardImage.ts      # 按来源解析并加载卡图
 │     └─ ydk.ts               # YDK 文件解析
 ├─ docs/
-│  └─ DEVELOPMENT.md         # 作者交接文档（原 README.md）
+│  ├─ DEVELOPMENT.md         # 作者交接文档
+│  └─ RELEASE.md             # 发行与故障排查说明
+├─ CHANGELOG.md              # 版本发布说明
 ├─ package.json
 ├─ package-lock.json
 ├─ tsconfig.json
@@ -232,11 +253,12 @@ YGO_Sandbox/
 
 实现选择：
 
-- 同一区域内用 `stackIndex` 表示顺序。
-- `cardsInZone()` 按 `stackIndex` 升序排序。
-- 场上 slot 只显示最上层卡片。
-- `ZoneGridModal` 用 `slice().reverse()`，最后放上的卡排在最前。
-- 右键叠放卡时，只有当 `cardsInZone(cards, card.zone).length > 1` 才显示“超量素材…”。
+- 同一区域内用 `stackIndex` 表示顺序，数值越大越靠上。
+- `cardsInZone()` 按 `stackIndex` 升序排序；`placeCard()` 会先规范化区域内序号，再把放入的卡放到目标位置，默认追加到最上层。
+- 场上 slot 只显示 `stackIndex` 最大的那张卡，不依赖传入数组顺序。
+- 手持卡时点击区域内已有卡片，会视为点击该区域并放置手持卡，而不是重新拿起目标卡；这样可以直接叠到已有卡的格子里。
+- `ZoneGridModal` 按 `stackIndex` 降序显示，最上层卡排在最前。
+- 右键任意卡都会显示“超量素材…”，点击后打开该卡所在区域的卡片列表；不再要求区域内已有两张以上卡。
 
 ### 6.5 快照树
 
@@ -315,6 +337,7 @@ interface CardInstance {
   altArtId?: string;
   name: string;
   imageUrl: string;
+  customImageRef?: string;
   fallbackText: string;
   description: string;
   zone: string;
@@ -338,7 +361,8 @@ interface CardInstance {
 | `originalCardId` | YGOCDB 映射出的原版卡密；异画卡时与 `cardId` 不同 |
 | `altArtId` | 异画版本 ID；通常等于 `cardId` |
 | `name` | 卡名 |
-| `imageUrl` | 远程 URL 或 Data URL |
+| `imageUrl` | 运行时卡图地址；保存 JSON 时普通卡会置空，DIY 图会拆到素材目录 |
+| `customImageRef` | DIY 卡图在 `.assets` 目录中的相对文件名 |
 | `fallbackText` | 无卡图时的显示文本 |
 | `description` | 效果描述 |
 | `zone` | 区域 ID，对应 `Board.regions[].id` |
@@ -383,6 +407,7 @@ interface SandboxFile {
   presetId: string;
   board: Board;
   library: CardInstance[];
+  cards?: CardInstance[];
   combos: Combo[];
   activeComboId: string | null;
 }
@@ -451,7 +476,8 @@ interface Region {
 | `setHeldCard(id)` | 拿起卡 |
 | `setCounterMode(on)` | 开关指示物模式 |
 | `placeCard(id, zone, stackIndex?)` | 放卡到区域，不自动打开列表 |
-| `shiftStack(id, direction)` | 调整叠放顺序 |
+| `shiftStack(id, direction)` | 调整叠放顺序（兼容旧调用） |
+| `reorderCard(id, targetId)` | 拖动排序：把卡片放到目标卡片位置 |
 | `removeSelected()` | 删除选中卡 |
 | `toggleFaceUp(id)` | 表侧/里侧切换 |
 | `toggleDefense(id)` | 攻击/守备切换 |
@@ -478,10 +504,11 @@ interface Region {
 
 | 操作 | 说明 |
 | --- | --- |
-| `importDeck(text)` | 解析 YDK、在线查询（含原版/异画映射）、加入卡片、返回缺失卡密 |
+| `importDeck(text)` | 解析 YDK、在线查询（含原版/异画映射）、替换当前卡组、返回缺失卡密 |
 | `toFile()` | 导出 `SandboxFile` |
 | `loadFile(file)` | 导入 JSON，兼容旧单树格式；不进入撤销栈 |
 | `setFilePath(path)` | 绑定或解除当前沙盘 JSON 路径 |
+| `setTitle(title)` | 更新沙盘标题；不进入撤销栈 |
 | `setSnapshotName(name)` | 更新快照名称草稿 |
 | `undo()` | 恢复撤销栈顶部的持久化状态；UI 临时状态一并清空 |
 | `clearBoard()` | 清空台面：所有卡回到 `homeZone`，恢复初始状态和顺序，保留 `library` 和 Combo |
@@ -503,6 +530,11 @@ interface Region {
   - 卡片详情目标
   - 缺失卡列表
   - 展开树开关
+  - 卡图设置开关
+- 加载本机卡图设置。
+- 新建沙盘：清空状态、重置标题、解除文件绑定。
+- 保存 / 另存 / 打开沙盘，并通过 `titleFromPath()` 让标题跟随文件名；首次保存后会把新标题二次写回 JSON。
+- `persistSandbox(saveAs)` 统一普通保存与另存：普通保存使用当前 `filePath`，另存始终传空 `targetPath` 让主进程弹出保存对话框。
 
 改动入口：
 
@@ -518,7 +550,7 @@ interface Region {
 - 指示物模式。
 - 记录快照。
 - Combo 新建、重命名、删除、切换、打开展开树。
-- 保存 / 打开沙盘 JSON。
+- 新建 / 保存 / 另存 / 打开沙盘 JSON。
 - 清空台面：所有卡回到卡组/额外卡组并恢复初始状态，不删除导入卡组和 Combo。
 - 清空所有卡：删除场上卡、导入卡组和卡片资料，并重建默认展开。
 
@@ -545,6 +577,7 @@ const CARD_H = 96;
 const CARD_BACK = './card-back.jpg';
 const BACK_RATIO = 400 / 580;
 const BACK_ZONES = new Set(['deck', 'extraDeck']);
+const THEME = { stage, region, regionBorder, regionActive, label, card, cardText, cardBorder, cardSelected, shadow, effect, counter };
 ```
 
 改动入口：
@@ -583,12 +616,14 @@ const BACK_ZONES = new Set(['deck', 'extraDeck']);
 
 - 卡组 / 额外卡组 / 墓地 / 除外 / 叠放卡列表。
 - 缩略图右键查看详情。
-- 叠放顺序调整。
+- 拖动卡片调整叠放顺序。
 
 关键行为：
 
-- `list = cardsInZone(cards, activeZone).slice().reverse()`
-- 缩略图固定 `90 × 130`，`object-fit: fill`。
+- `list = cards.filter((card) => card.zone === activeZone).sort((a, b) => b.stackIndex - a.stackIndex)`
+- 不再显示编号、上移/下移按钮。
+- 拖放时调用 `reorderCard(draggingId, targetId)`，按可视化顺序重新分配 `stackIndex`。
+- 缩略图固定 `90 × 130`，`object-fit: contain`。
 
 改动入口：
 
@@ -619,27 +654,29 @@ const BACK_ZONES = new Set(['deck', 'extraDeck']);
 
 - 缺失卡提示文案、批量补全逻辑。
 
-### 卡图备用逻辑
+### 卡图解析逻辑
 
 涉及文件：
 
 - `src/utils/cardLookup.ts`
 - `src/utils/useCardImage.ts`
-- `src/components/Canvas.tsx`
-- `src/components/ZoneGridModal.tsx`
-- `src/components/CardDetailModal.tsx`
+- `src/components/SettingsModal.tsx`
+- `electron/main.cjs`
 
 流程：
 
 1. YDK 导入时，`lookupCards()` 用 YGOCDB `cardset` 批量查询；响应中的 `id` 是原版卡密，`altart` 是异画 ID。
 2. `CardInstance.cardId` 保留 YDK 原卡密；`originalCardId` / `altArtId` 记录映射关系。
-3. 优先使用 `card.imageUrl`，通常是 `images.ygoprodeck.com/images/cards/<cardId>.jpg`，因此异画卡仍显示自己的卡图。
-4. 图片加载失败时，`useCardImage()` 调用 `findNormalCardImage(card.cardId, card.originalCardId)`。
-5. `findNormalCardImage()` 优先按 `originalCardId` 查 YGOPRODeck `cardinfo.php?id=<原版卡密>`，再按英文名查普通版本图片。
-6. 备用图结果按 `原版ID|卡组ID` 缓存在模块级 `Map` 中，避免重复请求。
-7. 如果备用图也失败，Canvas / 列表 / 详情弹窗显示卡名占位，而不是破图。
+3. `resolveCardImage()` 根据本机设置选择来源：
+   - `remote`：使用 `images.ygoprodeck.com/images/cards/<cardId>.jpg`。
+   - `local`：通过 IPC 在 YGOPro / YGOPro2 目录里查找本地卡图。
+   - DIY Data URL 始终优先。
+4. 本地目录候选：`picture/card`、`pics`、`picture`、`expansions/pics`、目录本身；ID 候选：异画 ID、卡组 ID、原版 ID；扩展名候选：`.jpg`、`.png`、`.jpeg`、`.webp`、`.gif`。
+5. 远程图片加载失败时，再调用 `findNormalCardImage(card.cardId, card.originalCardId)` 按原版 ID / 英文名查普通卡图。
+6. 本地结果和远程兜底结果都缓存在模块级 `Map` 中，避免重复请求。
+7. 如果都失败，Canvas / 列表 / 详情弹窗显示卡名占位，而不是破图。
 
-这条链路用于超框卡、异画卡等“卡片信息能查到，但按卡密直接取图失败”的情况，同时保留对原版卡的定位能力。
+这条链路兼顾异画卡原版定位、本地 YGOPro 卡图复用和 DIY 卡图保留。
 
 ### `ExpansionTreeModal.tsx`
 
@@ -679,11 +716,15 @@ const BACK_ZONES = new Set(['deck', 'extraDeck']);
 
 - 创建 BrowserWindow。
 - 窗口标题。
-- `save-json`：传入 `targetPath` 时直接覆盖该文件；否则打开保存对话框。
-- `open-json`：Electron 打开对话框，返回数据和 `filePath`。
+- `save-json`：传入 `targetPath` 时直接覆盖该文件；否则打开保存对话框。写入 JSON 后同步把 `assets` 写入 `<filePath>.assets/`。
+- `open-json`：Electron 打开对话框，返回数据、`filePath` 和同目录素材。
 - `get-autosave-path`：返回临时存档绝对路径。
 - `autosave-json`：静默写入项目目录下的 `.sandbox-autosave.json`。
 - `load-autosave`：启动时静默读取临时存档。
+- `load-settings` / `save-settings`：本机卡图来源设置，不写入沙盘 JSON。
+- `choose-directory`：选择游戏目录或卡图目录。
+- `read-expansion-cards`：从 `expansions` 下的 `test-release-v2.json`、`test-release.json`、`pre-release-code2name.json` 提取先行卡资料。
+- `read-local-card-image`：按 ID 候选从本地目录读取卡图并返回 Data URL。
 - `fetch-url`：代理外部请求，规避浏览器 CORS。
 
 `preload.cjs`：
@@ -694,6 +735,10 @@ const BACK_ZONES = new Set(['deck', 'extraDeck']);
   - `getAutoSavePath`
   - `autoSaveJson`
   - `loadAutoSave`
+  - `loadSettings` / `saveSettings`
+  - `chooseDirectory`
+  - `readExpansionCards`
+  - `readLocalCardImage`
   - `fetchUrl`
 
 注意：
@@ -743,7 +788,7 @@ const BACK_ZONES = new Set(['deck', 'extraDeck']);
 - 所有 `CardInstance` 字段。
 - 卡片位置：`zone`、`stackIndex`。
 - 卡片状态：`faceUp`、`defense`、`state.effectUsed`、`state.counters`。
-- 卡名、卡图、效果描述。
+- 卡名、效果描述；DIY 卡图写入素材目录并以 `customImageRef` 引用。
 - 所有 Combo。
 - 每个 Combo 的节点树和当前节点。
 - 当前激活 Combo。
@@ -758,11 +803,16 @@ const BACK_ZONES = new Set(['deck', 'extraDeck']);
 
 这些是临时 UI 状态，不需要恢复。
 
-### JSON 格式
+### 存档格式
+
+桌面版保存结果为两个对象：
+
+- `sandbox.json`：盘面、卡组、Combo、卡片元数据。
+- `sandbox.json.assets/`：DIY / 自定义上传的卡图文件。
 
 ```json
 {
-  "version": "2.2.0",
+  "version": "2.3.0",
   "title": "未命名沙盘",
   "presetId": "yugioh",
   "board": {},
@@ -773,12 +823,19 @@ const BACK_ZONES = new Set(['deck', 'extraDeck']);
 }
 ```
 
+`createBundle()` 会：
+
+- 清空普通卡的 `imageUrl`，不在 JSON 中固化远程 URL 或本机路径。
+- 把 Data URL 写入 `.assets/`，并在卡片上记录 `customImageRef`。
+- `hydrateBundle()` 在打开时把素材还原到 `imageUrl`。
+
 兼容策略：
 
 - `cards` 保存当前盘面；旧 JSON 没有该字段时，会回退到当前展开节点的快照。
+- 旧 JSON 中的 Data URL 会原样保留；保存为新版本时会拆到 `.assets/`。
+- 浏览器调试模式没有文件系统，仍把 Data URL 内联在 JSON 中。
 - `presetId` 为 `yugioh` 或缺失时，`board` 始终使用当前 `YUGIOH_BOARD`，避免旧存档覆盖新的场地布局。
 - 旧版本中的 `nodes` / `currentNodeId` 会被转换成一个名为“默认展开”的 Combo。
-- DIY 上传的卡图是 Data URL，JSON 可能较大。
 
 ---
 
@@ -918,11 +975,11 @@ const BACK_ZONES = new Set(['deck', 'extraDeck']);
 
 ### C. 叠放
 
-1. 放两张卡到同一个怪兽区。
-2. 确认场上只显示最上层卡。
-3. 右键该卡，确认出现“超量素材…”。
-4. 打开列表，确认最后放上的卡排在最前。
-5. 用 ↑ / ↓ 调整顺序，确认显示变化。
+1. 拿起一张卡后点击另一个已有卡的怪兽区卡片，确认手持卡成功叠放到该格子，并显示在新顶层。
+2. 右键该卡，确认出现“超量素材…”，点击后打开该格子的卡片列表。
+3. 确认列表中最后放上的卡排在最前。
+4. 直接拖动卡片列表调整顺序，确认场上显示的顶层卡随之变化。
+5. 对只有一张卡的格子右键，也确认能看到“超量素材…”并打开列表。
 
 ### D. Combo 与展开树
 
@@ -947,6 +1004,8 @@ const BACK_ZONES = new Set(['deck', 'extraDeck']);
 5. 填卡名、效果、上传卡图并保存。
 6. 右键该卡查看详情，确认信息保留。
 7. 导入异画卡密 `46986415`，确认卡名为「黑魔术师」，详情显示卡组卡密 `46986415` 和原版卡密 `46986414`。
+8. 打开「卡图设置」，切到本地模式并选择 YGOPro2 根目录，确认卡图能从 `picture/card` 读取，且 `expansions` 中的先行卡资料能被 YDK 导入识别。
+9. 给一张 DIY 卡上传卡图，保存沙盘后确认出现同名 `.assets` 目录；复制 JSON 与 `.assets` 到另一处再打开，确认卡图恢复。
 
 ### F. 布局
 
@@ -955,6 +1014,10 @@ const BACK_ZONES = new Set(['deck', 'extraDeck']);
 3. 确认场上卡组/额外卡组显示卡背。
 4. 确认打开卡组/额外卡组列表显示正面卡图。
 5. 确认墓地/除外不显示卡背。
+6. 确认工具栏、区域、弹窗、展开树均为深蓝紫 / 金色 / 蓝色主题，选中和悬停有明确反馈。
+7. 打开一个 JSON，确认主标题下方显示该文件名；另存为新文件名后，确认标题和 JSON 内 `title` 都同步更新。
+8. 点击「新建沙盘」，确认卡片、Combo 被清空，标题变为“未命名沙盘”，文件绑定解除。
+9. 打开已有 JSON 后点击「另存沙盘」，确认弹出保存对话框，原文件保留，新文件及其 `.assets` 目录生成成功。
 
 ### G. 清空操作
 
@@ -980,8 +1043,8 @@ const BACK_ZONES = new Set(['deck', 'extraDeck']);
 
 ## 15. 已知限制与坑
 
-1. **没有真正的“沙盘状态文件夹”**  
-   目前是单文件 JSON 保存/打开，不是文件夹同步。
+1. **没有云同步或文件夹同步**  
+   目前是 JSON 文件加同级 `.assets` 目录，不提供自动云同步。
 
 2. **展开树不能拖拽或缩放**  
    目前是 SVG 自动布局 + 滚动查看。
@@ -992,8 +1055,8 @@ const BACK_ZONES = new Set(['deck', 'extraDeck']);
 4. **bundle 体积较大**  
    构建时有 Vite 500 kB 提示，主要来自 Konva/React 等依赖。
 
-5. **DIY 图片让 JSON 变大**  
-   图片以 Data URL 存储，多张高清图会明显增加 JSON 体积。
+5. **DIY 图片依赖同级素材目录**  
+   分享时只复制 JSON 会丢失 DIY 卡图；需要同时复制 `<文件名>.json.assets/` 目录。
 
 6. **卡图兜底依赖外部 API**  
    普通版卡图通过 YGOPRODeck `cardinfo.php` 查询；断网或接口失败时只能显示卡名占位。
@@ -1001,14 +1064,14 @@ const BACK_ZONES = new Set(['deck', 'extraDeck']);
 7. **`updateCardInfo()` 对 library 的匹配依赖当前 cards**  
    如果目标卡不在当前盘面、只在 `library` 中，编辑可能不会同步到 library。
 
-8. **YDK 导入是追加，不是替换**  
-   多次导入会继续往现有卡组里加卡。
+8. **YDK 导入会替换当前卡组**  
+   再次导入不会累加，但历史快照仍保留当时的卡片。
 
 9. **展开树布局假设无环**  
    `layoutTree()` 有 guard，但异常数据可能产生不理想布局。
 
-10. **旧 `.git` 尚未清除**  
-    自动删除被环境安全机制拦截，需要用户手动删除。
+10. **Windows 安装包未代码签名**  
+    首次运行可能触发 SmartScreen 提示，需要用户手动选择继续运行。
 
 11. **备用卡图不写入卡片数据**  
     `useCardImage()` 只在显示层替换 URL，不会覆盖用户保存的 `imageUrl`；每次启动会重新查询并依赖缓存/API。
@@ -1037,79 +1100,45 @@ npm run build
 Windows 打包：
 
 ```bash
+npm ci
 npm run dist
 ```
+
+产物：`release/YGO-Combo-Sandbox-Setup-<version>.exe`。
+
+发布到 GitHub Release：更新版本与 `CHANGELOG.md`，提交后推送 `v<version>` 标签。完整步骤见 `docs/RELEASE.md`。
 
 最近一次验证：`npm run build` 通过，只有 bundle 体积提示。
 
 ---
 
-## 17. 手动清除 Git 并重新初始化
+## 17. GitHub Release 发布
 
-关闭 VS Code 后，在 Windows CMD 执行：
+完整发布说明见 `docs/RELEASE.md`。简要流程：
 
-```cmd
-cd /d "e:\Projects\YGO_notes"
-rmdir /s /q ".git"
-git init -b main
-git status
-git remote -v
-```
+1. 更新 `package.json` / `package-lock.json` 的版本。
+2. 更新 `CHANGELOG.md`。
+3. 本地执行 `npm ci && npm run build`，必要时执行 `npm run dist` 验证安装包。
+4. 提交代码。
+5. 创建并推送标签：
 
-如果 `git init -b main` 不支持：
+   ```bash
+   git tag v0.1.0
+   git push origin v0.1.0
+   ```
 
-```cmd
-git init
-git symbolic-ref HEAD refs/heads/main
-```
-
-首次上传 GitHub：
-
-```cmd
-git remote add origin https://github.com/你的用户名/仓库名.git
-git add .
-git commit -m "Initial commit"
-git push -u origin main
-```
+6. 等待 `.github/workflows/release.yml` 完成。
+7. 在 GitHub Release 页面确认 `.exe` 与 `.sha256` 文件。
 
 注意：
 
-- 删除 `.git` 不删除项目文件。
-- 重命名文件夹后，`.git` 会跟着走。
-- 不要在旧 remote 上推送，先确认 `git remote -v` 为空或指向新仓库。
+- 发布由标签触发，普通 `git push` 不会创建 Release。
+- 工作流需要 `contents: write` 权限。
+- `release/` 已被 `.gitignore` 忽略，本地安装包不会进入仓库。
 
 ---
 
-## 18. 重命名执行顺序
-
-建议顺序：
-
-1. 用户手动删除 `.git`。
-2. 用户或助手执行 `git init -b main`。
-3. 关闭 IDE。
-4. 重命名文件夹：
-   ```text
-   e:/Projects/YGO_notes
-   → e:/Projects/YGO_Combo_Sandbox
-   ```
-5. 修改 `package.json`：
-   - `name`: `ygo-combo-sandbox`
-   - `build.appId`: `com.cardsandbox.ygo`
-   - `build.productName`: `YGO Combo Sandbox`
-6. 修改 `index.html`：
-   - `<title>YGO Combo Sandbox</title>`
-7. 修改 `electron/main.cjs`：
-   - `title: 'YGO Combo Sandbox'`
-8. 更新本 README 的路径和状态。
-9. 执行：
-   ```bash
-   npm run build
-   ```
-10. 确认无误后再添加 GitHub remote 并推送。
-
----
-
-## 19. 作者备注
+## 18. 作者备注
 
 这个项目是围绕“游戏王展开路线可视化”逐步长出来的，不是一开始就完整设计好的。因此：
 

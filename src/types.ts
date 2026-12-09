@@ -11,6 +11,7 @@ export interface CardInstance {
   altArtId?: string;
   name: string;
   imageUrl: string;
+  customImageRef?: string;
   fallbackText: string;
   description: string;
   zone: string;
@@ -75,4 +76,12 @@ export interface DeckEntry {
   passcode: string;
   count: number;
   section: 'main' | 'extra' | 'side';
+}
+
+export type ImageSource = 'local' | 'remote';
+
+export interface AppSettings {
+  imageSource: ImageSource;
+  gameDirectory: string;
+  gameName: string;
 }

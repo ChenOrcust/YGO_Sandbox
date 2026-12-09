@@ -1,4 +1,5 @@
 import { YUGIOH_PRESET } from '../presets/yugioh';
+import type { AppSettings, CardInstance } from '../types';
 
 export interface CardInfo {
   name: string;
@@ -15,7 +16,10 @@ interface YgocdbEntry {
   text?: { name?: string; types?: string; desc?: string };
 }
 
-export async function lookupCards(passcodes: string[]): Promise<Record<string, CardInfo>> {
+export async function lookupCards(
+  passcodes: string[],
+  settings?: Pick<AppSettings, 'gameDirectory'>,
+): Promise<Record<string, CardInfo>> {
   const unique = [...new Set(passcodes)];
   const result: Record<string, CardInfo> = {};
   for (const p of unique) {
@@ -36,35 +40,59 @@ export async function lookupCards(passcodes: string[]): Promise<Record<string, C
     body: JSON.stringify({ ids: unique.map(Number) }),
   });
 
-  if (!res.ok || !res.text) return result;
+  if (res.ok && res.text) {
+    try {
+      const parsed = JSON.parse(res.text) as Record<string, YgocdbEntry>;
+      for (const p of unique) {
+        const entry = parsed[p];
+        const text = entry?.text;
+        if (!text?.name) continue;
 
-  try {
-    const parsed = JSON.parse(res.text) as Record<string, YgocdbEntry>;
-    for (const p of unique) {
-      const entry = parsed[p];
-      const text = entry?.text;
-      if (!text?.name) continue;
-
-      const originalCardId = String(entry?.id ?? p);
-      const altArtId =
-        entry?.altart != null
-          ? String(entry.altart)
-          : originalCardId !== p
-            ? p
-            : undefined;
-      const types = text.types?.trim() ?? '';
-      const desc = text.desc?.trim() ?? '';
-      result[p] = {
-        name: text.name,
-        imageUrl: YUGIOH_PRESET.cardImageUrl(p),
-        description: [types, desc].filter(Boolean).join('\n'),
-        found: true,
-        originalCardId,
-        altArtId,
-      };
+        const originalCardId = String(entry?.id ?? p);
+        const altArtId =
+          entry?.altart != null
+            ? String(entry.altart)
+            : originalCardId !== p
+              ? p
+              : undefined;
+        const types = text.types?.trim() ?? '';
+        const desc = text.desc?.trim() ?? '';
+        result[p] = {
+          name: text.name,
+          imageUrl: '',
+          description: [types, desc].filter(Boolean).join('\n'),
+          found: true,
+          originalCardId,
+          altArtId,
+        };
+      }
+    } catch {
+      // 查询失败时继续尝试本地先行卡资料
     }
-  } catch {
-    // 查询失败时保留卡密占位，不阻塞导入
+  }
+
+  if (settings?.gameDirectory.trim() && window.sandboxAPI?.readExpansionCards) {
+    try {
+      const local = await window.sandboxAPI.readExpansionCards({
+        directory: settings.gameDirectory,
+      });
+      if (local.ok && local.cards) {
+        for (const p of unique) {
+          if (result[p]?.found) continue;
+          const card = local.cards[p];
+          if (!card?.name) continue;
+          result[p] = {
+            name: card.name,
+            imageUrl: '',
+            description: [card.types?.trim(), card.desc?.trim()].filter(Boolean).join('\n') || '',
+            found: true,
+            originalCardId: p,
+          };
+        }
+      }
+    } catch {
+      // 本地先行卡资料不可用时保持卡密占位
+    }
   }
 
   return result;
@@ -82,6 +110,7 @@ interface YgoProCard {
 }
 
 const normalImageCache = new Map<string, string | null>();
+const localImageCache = new Map<string, string>();
 
 async function fetchCardBy(query: string): Promise<YgoProCard | null> {
   if (!window.sandboxAPI) return null;
@@ -121,4 +150,29 @@ export async function findNormalCardImage(cardId: string, originalCardId?: strin
   const result = fallback && fallback !== defaultUrl ? fallback : null;
   normalImageCache.set(cacheKey, result);
   return result;
+}
+
+export async function resolveCardImage(
+  card: CardInstance | null | undefined,
+  settings: Pick<AppSettings, 'imageSource' | 'gameDirectory'>,
+): Promise<string> {
+  if (!card) return '';
+  if (card.imageUrl?.startsWith('data:')) return card.imageUrl;
+
+  if (settings.imageSource === 'local') {
+    if (!settings.gameDirectory.trim() || !window.sandboxAPI?.readLocalCardImage) return '';
+    const key = [settings.gameDirectory, card.cardId, card.originalCardId ?? '', card.altArtId ?? ''].join('|');
+    if (localImageCache.has(key)) return localImageCache.get(key) ?? '';
+    const result = await window.sandboxAPI.readLocalCardImage({
+      directory: settings.gameDirectory,
+      cardId: card.cardId,
+      originalCardId: card.originalCardId,
+      altArtId: card.altArtId,
+    });
+    const url = result.ok ? result.dataUrl ?? '' : '';
+    localImageCache.set(key, url);
+    return url;
+  }
+
+  return card.imageUrl || YUGIOH_PRESET.cardImageUrl(card.cardId);
 }

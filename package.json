@@ -1,8 +1,9 @@
 {
-  "name": "card-sandbox",
+  "name": "ygo-combo-sandbox",
   "version": "0.1.0",
   "private": true,
-  "description": "通用卡牌桌游沙盘工具",
+  "description": "游戏王 Combo 推演沙盘",
+  "author": "ChenOrcust",
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
@@ -30,14 +31,32 @@
     "wait-on": "^7.2.0"
   },
   "build": {
-    "appId": "com.cardsandbox.app",
-    "productName": "Card Sandbox",
+    "appId": "com.cardsandbox.ygo",
+    "productName": "YGO Combo Sandbox",
+    "copyright": "Copyright © 2026 ChenOrcust",
+    "artifactName": "YGO-Combo-Sandbox-Setup-${version}.${ext}",
     "files": [
       "dist/**/*",
       "electron/**/*"
     ],
     "directories": {
       "output": "release"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "YGO Combo Sandbox"
     }
   }
 }

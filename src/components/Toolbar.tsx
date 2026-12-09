@@ -5,11 +5,22 @@ import type { SandboxFile } from '../types';
 export interface ToolbarProps {
   onMissingCards: (passcodes: string[]) => void;
   onOpenTree: () => void;
+  onNew: () => void;
   onSave: () => void;
+  onSaveAs: () => void;
   onOpen: () => void;
+  onOpenSettings: () => void;
 }
 
-export function Toolbar({ onMissingCards, onOpenTree, onSave, onOpen }: ToolbarProps) {
+export function Toolbar({
+  onMissingCards,
+  onOpenTree,
+  onNew,
+  onSave,
+  onSaveAs,
+  onOpen,
+  onOpenSettings,
+}: ToolbarProps) {
   const [cardName, setCardName] = useState('');
   const [comboName, setComboName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -24,6 +35,7 @@ export function Toolbar({ onMissingCards, onOpenTree, onSave, onOpen }: ToolbarP
   const setCounterMode = useSandbox((s) => s.setCounterMode);
   const loadFile = useSandbox((s) => s.loadFile);
   const setFilePath = useSandbox((s) => s.setFilePath);
+  const setTitle = useSandbox((s) => s.setTitle);
   const clearBoard = useSandbox((s) => s.clearBoard);
   const clearAll = useSandbox((s) => s.clearAll);
   const title = useSandbox((s) => s.title);
@@ -101,6 +113,8 @@ export function Toolbar({ onMissingCards, onOpenTree, onSave, onOpen }: ToolbarP
     if (!file) return;
     try {
       loadFile(JSON.parse(await file.text()) as SandboxFile);
+      const nextTitle = file.name.replace(/\.(json|zip)$/i, '').trim();
+      if (nextTitle) setTitle(nextTitle);
       setFilePath(null);
     } catch (err) {
       alert(`导入失败：${String(err)}`);
@@ -112,7 +126,7 @@ export function Toolbar({ onMissingCards, onOpenTree, onSave, onOpen }: ToolbarP
     setBusy(true);
     try {
       const result = await importDeck(text);
-      alert(`导入完成：主卡 ${result.main} 张，额外 ${result.extra} 张`);
+      alert(`导入完成，已替换当前卡组：主卡 ${result.main} 张，额外 ${result.extra} 张`);
       if (result.missing.length > 0) onMissingCards(result.missing);
     } catch (err) {
       alert(`YDK 导入失败：${String(err)}`);
@@ -234,10 +248,13 @@ export function Toolbar({ onMissingCards, onOpenTree, onSave, onOpen }: ToolbarP
       </div>
 
       <div className="toolbar-group">
+        <button onClick={onNew} title="清空当前沙盘并开始新的未命名沙盘">新建沙盘</button>
         <button className="accent" onClick={onSave} title="Ctrl+S">
           保存沙盘
         </button>
+        <button onClick={onSaveAs} title="保存为新的 JSON 文件，原文件不受影响">另存沙盘</button>
         <button onClick={handleOpenClick}>打开沙盘</button>
+        <button onClick={onOpenSettings}>卡图设置</button>
         <input
           ref={openFileRef}
           type="file"
