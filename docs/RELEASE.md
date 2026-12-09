@@ -42,10 +42,10 @@
 
 ```bash
 git add .
-git commit -m "Release v0.1.0"
-git tag v0.1.0
+git commit -m "Release v0.1.1"
+git tag v0.1.1
 git push origin main
-git push origin v0.1.0
+git push origin v0.1.1
 ```
 
 推送标签后，打开：
@@ -77,7 +77,7 @@ npm run dist
 Windows PowerShell：
 
 ```powershell
-Get-FileHash .\YGO-Combo-Sandbox-Setup-0.1.0.exe -Algorithm SHA256
+Get-FileHash .\YGO-Combo-Sandbox-Setup-0.1.1.exe -Algorithm SHA256
 ```
 
 把输出与 Release 中 `.sha256` 文件记录的哈希值对比，一致即说明文件未被篡改。
@@ -94,8 +94,8 @@ Get-FileHash .\YGO-Combo-Sandbox-Setup-0.1.0.exe -Algorithm SHA256
 删除本地与远端标签后重新推送，或改用新版本号：
 
 ```bash
-git tag -d v0.1.0
-git push origin :refs/tags/v0.1.0
+git tag -d v0.1.1
+git push origin :refs/tags/v0.1.1
 ```
 
 **本地打包卡在下载 Electron / electron-builder 二进制？**  

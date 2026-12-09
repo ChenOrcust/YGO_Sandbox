@@ -1,5 +1,16 @@
 # 更新日志
 
+## v0.1.1 - 2026-12-09
+
+修正首个版本的发布流程，并通过标签触发 GitHub Actions 生成正式 Release。
+
+### 变更
+
+- 完善 Windows 安装包配置：内置 Electron 运行时与前端依赖，无需安装 Node.js / npm。
+- 新增 `.github/workflows/release.yml`：推送 `v*` 标签后自动构建、生成 SHA256 并上传到 GitHub Release。
+- 整理 README、发行说明、开发交接文档与更新日志。
+- 校正沙盘文件版本号，统一为 `2.3.0`。
+
 ## v0.1.0 - 2026-12-09
 
 首个 Windows 桌面版安装包。
