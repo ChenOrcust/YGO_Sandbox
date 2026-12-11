@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { YUGIOH_BOARD } from '../presets/yugioh';
-import type { Board, CardInstance, Combo, DeckEntry, ImageSource, SandboxFile, SnapshotNode } from '../types';
+import type { Board, BoardTheme, CardInstance, Combo, DeckEntry, ImageSource, SandboxFile, SnapshotNode } from '../types';
 import { lookupCards } from '../utils/cardLookup';
 import { parseYdk } from '../utils/ydk';
 
@@ -21,6 +21,7 @@ const resetCardsToHome = (cards: CardInstance[]): CardInstance[] =>
 export interface ImportResult {
   main: number;
   extra: number;
+  side: number;
   missing: string[];
 }
 
@@ -44,23 +45,35 @@ interface SandboxState {
   counterMode: boolean;
   filePath: string | null;
   snapshotName: string;
+  comboNameDraft: string;
   undoStack: HistoryEntry[];
   imageSource: ImageSource;
   gameDirectory: string;
   gameName: string;
+  boardTheme: BoardTheme;
+  boardBackground: string;
   setFilePath: (filePath: string | null) => void;
   setTitle: (title: string) => void;
   setSnapshotName: (name: string) => void;
+  setComboNameDraft: (name: string) => void;
   setImageSource: (source: ImageSource) => void;
   setGameDirectory: (directory: string) => void;
   setGameName: (name: string) => void;
+  setBoardAppearance: (theme: BoardTheme, background: string) => void;
   undo: () => void;
   addCard: (init?: Partial<CardInstance>) => void;
+  addCards: (templates: Partial<CardInstance>[], zone: string, count: number) => void;
+  drawCards: (count: number) => void;
+  shuffleDeck: () => void;
+  restoreDeckOrder: () => void;
+  createToken: () => void;
+  toggleMarker: (id: string, marker: string) => void;
   selectCard: (id: string | null) => void;
   setActiveZone: (zone: string | null) => void;
   setHeldCard: (id: string | null) => void;
   setCounterMode: (on: boolean) => void;
   placeCard: (id: string, zone: string, stackIndex?: number) => void;
+  moveCard: (id: string, zone: string, stackIndex?: number) => void;
   shiftStack: (id: string, direction: -1 | 1) => void;
   reorderCard: (id: string, targetId: string) => void;
   removeSelected: () => void;
@@ -190,21 +203,27 @@ export const useSandbox = create<SandboxState>()((rawSet, get) => {
     counterMode: false,
     filePath: null,
     snapshotName: '',
+    comboNameDraft: initialCombo.name,
     undoStack: [],
     imageSource: 'remote',
     gameDirectory: '',
     gameName: 'ygopro2',
+    boardTheme: 'annomotion-dark',
+    boardBackground: '',
 
     setFilePath: (filePath) => set({ filePath }),
     setTitle: (title) => rawSet({ title }),
     setSnapshotName: (snapshotName) => set({ snapshotName }),
+    setComboNameDraft: (comboNameDraft) => rawSet({ comboNameDraft }),
     setImageSource: (imageSource) => set({ imageSource }),
     setGameDirectory: (gameDirectory) => set({ gameDirectory }),
     setGameName: (gameName) => set({ gameName }),
+    setBoardAppearance: (boardTheme, boardBackground) => rawSet({ boardTheme, boardBackground }),
     undo: () =>
       rawSet((s) => {
         const previous = s.undoStack[s.undoStack.length - 1];
         if (!previous) return s;
+        const activeCombo = previous.combos.find((combo) => combo.id === previous.activeComboId);
         return {
           ...previous,
           undoStack: s.undoStack.slice(0, -1),
@@ -212,6 +231,7 @@ export const useSandbox = create<SandboxState>()((rawSet, get) => {
           activeZone: null,
           heldCardId: null,
           counterMode: false,
+          comboNameDraft: activeCombo?.name ?? previous.combos[0]?.name ?? '',
         };
       }),
 
@@ -227,6 +247,70 @@ export const useSandbox = create<SandboxState>()((rawSet, get) => {
         activeZone: zone,
       };
     }),
+
+  addCards: (templates, zone, count) =>
+    set((s) => {
+      let index = cardsInZone(s.cards, zone).reduce((max, c) => Math.max(max, c.stackIndex), -1) + 1;
+      const created: CardInstance[] = [];
+      const knownIds = new Set(s.library.map((c) => c.cardId));
+      const libraryAdditions: CardInstance[] = [];
+
+      for (const template of templates) {
+        for (let i = 0; i < count; i += 1) {
+          const card = makeCard({ ...template, zone }, zone, index++);
+          created.push(card);
+          if (!knownIds.has(card.cardId)) {
+            knownIds.add(card.cardId);
+            libraryAdditions.push(card);
+          }
+        }
+      }
+
+      if (created.length === 0) return s;
+      return {
+        cards: [...s.cards, ...created],
+        library: [...s.library, ...libraryAdditions],
+        activeZone: zone,
+      };
+    }),
+
+  drawCards: (count) => set((s) => {
+    const drawn = cardsInZone(s.cards, 'deck').slice().reverse().slice(0, Math.max(0, count));
+    const handStart = cardsInZone(s.cards, 'hand').reduce((max, c) => Math.max(max, c.stackIndex), -1) + 1;
+    const positions = new Map(drawn.map((c, i) => [c.instanceId, handStart + i]));
+    return { cards: s.cards.map((c) => positions.has(c.instanceId) ? { ...c, zone: 'hand', stackIndex: positions.get(c.instanceId)! } : c), heldCardId: null };
+  }),
+
+  shuffleDeck: () => set((s) => {
+    const deck = cardsInZone(s.cards, 'deck');
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+    const positions = new Map(deck.map((c, i) => [c.instanceId, i]));
+    return { cards: s.cards.map((c) => positions.has(c.instanceId) ? { ...c, stackIndex: positions.get(c.instanceId)! } : c) };
+  }),
+
+  restoreDeckOrder: () => set((s) => {
+    const deck = cardsInZone(s.cards, 'deck').sort((a, b) => (a.homeIndex ?? a.stackIndex) - (b.homeIndex ?? b.stackIndex));
+    const positions = new Map(deck.map((c, i) => [c.instanceId, i]));
+    return { cards: s.cards.map((c) => positions.has(c.instanceId) ? { ...c, stackIndex: positions.get(c.instanceId)! } : c) };
+  }),
+
+  createToken: () => set((s) => {
+    const index = cardsInZone(s.cards, 'hand').reduce((max, c) => Math.max(max, c.stackIndex), -1) + 1;
+    const card = makeCard({ name: '衍生物', fallbackText: '衍生物' }, 'hand', index);
+    return { cards: [...s.cards, card], library: [...s.library, card], heldCardId: card.instanceId, selectedId: card.instanceId, activeZone: null };
+  }),
+
+  toggleMarker: (id, marker) => set((s) => ({
+    cards: s.cards.map((c) => {
+      if (c.instanceId !== id) return c;
+      const current = String(c.state.custom.markers ?? '').split(',').filter(Boolean);
+      const markers = current.includes(marker) ? current.filter((m) => m !== marker) : [...current, marker];
+      return { ...c, state: { ...c.state, custom: { ...c.state.custom, markers: markers.join(',') } } };
+    }),
+  })),
 
   selectCard: (id) =>
     set((s) => {
@@ -258,6 +342,33 @@ export const useSandbox = create<SandboxState>()((rawSet, get) => {
         }),
         selectedId: id,
         heldCardId: null,
+      };
+    }),
+
+  moveCard: (id, zone, stackIndex) =>
+    set((s) => {
+      const card = s.cards.find((c) => c.instanceId === id);
+      if (!card) return s;
+      const siblings = cardsInZone(s.cards, zone)
+        .filter((c) => c.instanceId !== id)
+        .map((c, index) => ({ ...c, stackIndex: index }));
+      const target = Math.min(Math.max(stackIndex ?? siblings.length, 0), siblings.length);
+      const reordered = siblings.map((c, i) =>
+        i >= target ? { ...c, stackIndex: i + 1 } : c,
+      );
+      const isDeckZone = zone === 'deck' || zone === 'extraDeck' || zone === 'sideDeck';
+      return {
+        cards: s.cards.map((c) => {
+          if (c.instanceId === id) {
+            return {
+              ...c,
+              zone,
+              stackIndex: target,
+              ...(isDeckZone ? { homeZone: zone, homeIndex: target } : {}),
+            };
+          }
+          return reordered.find((r) => r.instanceId === c.instanceId) ?? c;
+        }),
       };
     }),
 
@@ -376,16 +487,23 @@ export const useSandbox = create<SandboxState>()((rawSet, get) => {
 
   createCombo: (name) => {
     const combo = makeCombo(name, get().cards);
-    set((s) => ({ combos: [...s.combos, combo], activeComboId: combo.id }));
+    set((s) => ({
+      combos: [...s.combos, combo],
+      activeComboId: combo.id,
+      comboNameDraft: combo.name,
+    }));
     return combo.id;
   },
 
   renameCombo: (id, name) =>
-    set((s) => ({
-      combos: s.combos.map((c) =>
-        c.id === id ? { ...c, name: name.trim() || c.name } : c,
-      ),
-    })),
+    set((s) => {
+      const nextName = name.trim();
+      const combos = s.combos.map((c) =>
+        c.id === id ? { ...c, name: nextName || c.name } : c,
+      );
+      const renamed = combos.find((c) => c.id === id);
+      return { combos, comboNameDraft: renamed?.name ?? s.comboNameDraft };
+    }),
 
   renameNode: (id, name) =>
     rawSet((s) => {
@@ -424,6 +542,7 @@ export const useSandbox = create<SandboxState>()((rawSet, get) => {
         selectedId: null,
         activeZone: null,
         heldCardId: null,
+        comboNameDraft: combo.name,
       };
     }),
 
@@ -438,6 +557,7 @@ export const useSandbox = create<SandboxState>()((rawSet, get) => {
         return {
           combos: [replacement],
           activeComboId: replacement.id,
+          comboNameDraft: replacement.name,
           cards: board,
           selectedId: null,
           activeZone: null,
@@ -450,6 +570,7 @@ export const useSandbox = create<SandboxState>()((rawSet, get) => {
       return {
         combos: remaining,
         activeComboId: next.id,
+        comboNameDraft: next.name,
         cards: board,
         selectedId: null,
         activeZone: null,
@@ -512,7 +633,8 @@ export const useSandbox = create<SandboxState>()((rawSet, get) => {
 
   importDeck: async (text) => {
     const parsed = parseYdk(text);
-    const entries: DeckEntry[] = [...parsed.main, ...parsed.extra];
+    const entries: DeckEntry[] = [...parsed.main, ...parsed.extra, ...parsed.side];
+    if (entries.length === 0) throw new Error('未找到有效的卡片密码，请检查 YDK 内容。');
     const passcodes = entries.flatMap((e) => Array(e.count).fill(e.passcode));
     const infos = await lookupCards(passcodes, { gameDirectory: get().gameDirectory });
 
@@ -520,11 +642,12 @@ export const useSandbox = create<SandboxState>()((rawSet, get) => {
     const missing: string[] = [];
     let mainIndex = 0;
     let extraIndex = 0;
+    let sideIndex = 0;
     const seenMissing = new Set<string>();
 
     for (const entry of entries) {
-      const isExtra = entry.section === 'extra';
-      const zone = isExtra ? 'extraDeck' : 'deck';
+      const zone =
+        entry.section === 'extra' ? 'extraDeck' : entry.section === 'side' ? 'sideDeck' : 'deck';
       const info = infos[entry.passcode];
       if (!info?.found && !seenMissing.has(entry.passcode)) {
         missing.push(entry.passcode);
@@ -532,7 +655,12 @@ export const useSandbox = create<SandboxState>()((rawSet, get) => {
       }
 
       for (let i = 0; i < entry.count; i += 1) {
-        const index = isExtra ? extraIndex++ : mainIndex++;
+        const index =
+          zone === 'extraDeck'
+            ? extraIndex++
+            : zone === 'sideDeck'
+              ? sideIndex++
+              : mainIndex++;
         const name = info?.found ? info.name : entry.passcode;
         const originalCardId = info?.originalCardId ?? entry.passcode;
         const idLabel =
@@ -568,6 +696,7 @@ export const useSandbox = create<SandboxState>()((rawSet, get) => {
     return {
       main: parsed.main.reduce((sum, e) => sum + e.count, 0),
       extra: parsed.extra.reduce((sum, e) => sum + e.count, 0),
+      side: parsed.side.reduce((sum, e) => sum + e.count, 0),
       missing,
     };
   },
@@ -640,6 +769,7 @@ export const useSandbox = create<SandboxState>()((rawSet, get) => {
         library: file.library ?? [],
         combos,
         activeComboId,
+        comboNameDraft: active?.name ?? combos[0]?.name ?? '',
         cards: boardCards,
         selectedId: null,
         activeZone: null,
@@ -663,6 +793,7 @@ export const useSandbox = create<SandboxState>()((rawSet, get) => {
       library: [],
       combos: [combo],
       activeComboId: combo.id,
+      comboNameDraft: combo.name,
       selectedId: null,
       activeZone: null,
       heldCardId: null,

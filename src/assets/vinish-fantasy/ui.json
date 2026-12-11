@@ -1,0 +1,433 @@
+{
+ "parts": {
+  "bar-fill-blue": {
+   "png": "bar-fill-blue.png",
+   "png2x": "bar-fill-blue@2x.png",
+   "svg": "svg/bar-fill-blue.svg",
+   "size": [
+    298,
+    26
+   ],
+   "nineSlice": {
+    "left": 10,
+    "top": 0,
+    "right": 10,
+    "bottom": 0
+   }
+  },
+  "bar-fill-gold": {
+   "png": "bar-fill-gold.png",
+   "png2x": "bar-fill-gold@2x.png",
+   "svg": "svg/bar-fill-gold.svg",
+   "size": [
+    298,
+    26
+   ],
+   "nineSlice": {
+    "left": 10,
+    "top": 0,
+    "right": 10,
+    "bottom": 0
+   }
+  },
+  "bar-fill-green": {
+   "png": "bar-fill-green.png",
+   "png2x": "bar-fill-green@2x.png",
+   "svg": "svg/bar-fill-green.svg",
+   "size": [
+    298,
+    26
+   ],
+   "nineSlice": {
+    "left": 10,
+    "top": 0,
+    "right": 10,
+    "bottom": 0
+   }
+  },
+  "bar-fill-red": {
+   "png": "bar-fill-red.png",
+   "png2x": "bar-fill-red@2x.png",
+   "svg": "svg/bar-fill-red.svg",
+   "size": [
+    298,
+    26
+   ],
+   "nineSlice": {
+    "left": 10,
+    "top": 0,
+    "right": 10,
+    "bottom": 0
+   }
+  },
+  "bar-frame": {
+   "png": "bar-frame.png",
+   "png2x": "bar-frame@2x.png",
+   "svg": "svg/bar-frame.svg",
+   "size": [
+    320,
+    48
+   ],
+   "nineSlice": {
+    "left": 24,
+    "top": 0,
+    "right": 24,
+    "bottom": 0
+   }
+  },
+  "button-red-disabled": {
+   "png": "button-red-disabled.png",
+   "png2x": "button-red-disabled@2x.png",
+   "svg": "svg/button-red-disabled.svg",
+   "size": [
+    240,
+    80
+   ],
+   "nineSlice": {
+    "left": 28,
+    "top": 0,
+    "right": 28,
+    "bottom": 0
+   }
+  },
+  "button-red-hover": {
+   "png": "button-red-hover.png",
+   "png2x": "button-red-hover@2x.png",
+   "svg": "svg/button-red-hover.svg",
+   "size": [
+    240,
+    80
+   ],
+   "nineSlice": {
+    "left": 28,
+    "top": 0,
+    "right": 28,
+    "bottom": 0
+   }
+  },
+  "button-red-normal": {
+   "png": "button-red-normal.png",
+   "png2x": "button-red-normal@2x.png",
+   "svg": "svg/button-red-normal.svg",
+   "size": [
+    240,
+    80
+   ],
+   "nineSlice": {
+    "left": 28,
+    "top": 0,
+    "right": 28,
+    "bottom": 0
+   }
+  },
+  "button-red-pressed": {
+   "png": "button-red-pressed.png",
+   "png2x": "button-red-pressed@2x.png",
+   "svg": "svg/button-red-pressed.svg",
+   "size": [
+    240,
+    80
+   ],
+   "nineSlice": {
+    "left": 28,
+    "top": 0,
+    "right": 28,
+    "bottom": 0
+   }
+  },
+  "button-wood-disabled": {
+   "png": "button-wood-disabled.png",
+   "png2x": "button-wood-disabled@2x.png",
+   "svg": "svg/button-wood-disabled.svg",
+   "size": [
+    240,
+    80
+   ],
+   "nineSlice": {
+    "left": 28,
+    "top": 0,
+    "right": 28,
+    "bottom": 0
+   }
+  },
+  "button-wood-hover": {
+   "png": "button-wood-hover.png",
+   "png2x": "button-wood-hover@2x.png",
+   "svg": "svg/button-wood-hover.svg",
+   "size": [
+    240,
+    80
+   ],
+   "nineSlice": {
+    "left": 28,
+    "top": 0,
+    "right": 28,
+    "bottom": 0
+   }
+  },
+  "button-wood-normal": {
+   "png": "button-wood-normal.png",
+   "png2x": "button-wood-normal@2x.png",
+   "svg": "svg/button-wood-normal.svg",
+   "size": [
+    240,
+    80
+   ],
+   "nineSlice": {
+    "left": 28,
+    "top": 0,
+    "right": 28,
+    "bottom": 0
+   }
+  },
+  "button-wood-pressed": {
+   "png": "button-wood-pressed.png",
+   "png2x": "button-wood-pressed@2x.png",
+   "svg": "svg/button-wood-pressed.svg",
+   "size": [
+    240,
+    80
+   ],
+   "nineSlice": {
+    "left": 28,
+    "top": 0,
+    "right": 28,
+    "bottom": 0
+   }
+  },
+  "checkbox-off": {
+   "png": "checkbox-off.png",
+   "png2x": "checkbox-off@2x.png",
+   "svg": "svg/checkbox-off.svg",
+   "size": [
+    64,
+    64
+   ]
+  },
+  "checkbox-on": {
+   "png": "checkbox-on.png",
+   "png2x": "checkbox-on@2x.png",
+   "svg": "svg/checkbox-on.svg",
+   "size": [
+    64,
+    64
+   ]
+  },
+  "heart-empty": {
+   "png": "heart-empty.png",
+   "png2x": "heart-empty@2x.png",
+   "svg": "svg/heart-empty.svg",
+   "size": [
+    64,
+    64
+   ]
+  },
+  "heart-full": {
+   "png": "heart-full.png",
+   "png2x": "heart-full@2x.png",
+   "svg": "svg/heart-full.svg",
+   "size": [
+    64,
+    64
+   ]
+  },
+  "heart-half": {
+   "png": "heart-half.png",
+   "png2x": "heart-half@2x.png",
+   "svg": "svg/heart-half.svg",
+   "size": [
+    64,
+    64
+   ]
+  },
+  "icon-close": {
+   "png": "icon-close.png",
+   "png2x": "icon-close@2x.png",
+   "svg": "svg/icon-close.svg",
+   "size": [
+    96,
+    96
+   ]
+  },
+  "icon-home": {
+   "png": "icon-home.png",
+   "png2x": "icon-home@2x.png",
+   "svg": "svg/icon-home.svg",
+   "size": [
+    96,
+    96
+   ]
+  },
+  "icon-pause": {
+   "png": "icon-pause.png",
+   "png2x": "icon-pause@2x.png",
+   "svg": "svg/icon-pause.svg",
+   "size": [
+    96,
+    96
+   ]
+  },
+  "icon-play": {
+   "png": "icon-play.png",
+   "png2x": "icon-play@2x.png",
+   "svg": "svg/icon-play.svg",
+   "size": [
+    96,
+    96
+   ]
+  },
+  "icon-restart": {
+   "png": "icon-restart.png",
+   "png2x": "icon-restart@2x.png",
+   "svg": "svg/icon-restart.svg",
+   "size": [
+    96,
+    96
+   ]
+  },
+  "icon-settings": {
+   "png": "icon-settings.png",
+   "png2x": "icon-settings@2x.png",
+   "svg": "svg/icon-settings.svg",
+   "size": [
+    96,
+    96
+   ]
+  },
+  "icon-sound-off": {
+   "png": "icon-sound-off.png",
+   "png2x": "icon-sound-off@2x.png",
+   "svg": "svg/icon-sound-off.svg",
+   "size": [
+    96,
+    96
+   ]
+  },
+  "icon-sound-on": {
+   "png": "icon-sound-on.png",
+   "png2x": "icon-sound-on@2x.png",
+   "svg": "svg/icon-sound-on.svg",
+   "size": [
+    96,
+    96
+   ]
+  },
+  "panel": {
+   "png": "panel.png",
+   "png2x": "panel@2x.png",
+   "svg": "svg/panel.svg",
+   "size": [
+    192,
+    192
+   ],
+   "nineSlice": {
+    "left": 48,
+    "top": 48,
+    "right": 48,
+    "bottom": 48
+   }
+  },
+  "ribbon": {
+   "png": "ribbon.png",
+   "png2x": "ribbon@2x.png",
+   "svg": "svg/ribbon.svg",
+   "size": [
+    400,
+    104
+   ],
+   "nineSlice": {
+    "left": 60,
+    "top": 0,
+    "right": 60,
+    "bottom": 0
+   }
+  },
+  "shield-empty": {
+   "png": "shield-empty.png",
+   "png2x": "shield-empty@2x.png",
+   "svg": "svg/shield-empty.svg",
+   "size": [
+    64,
+    64
+   ]
+  },
+  "shield-full": {
+   "png": "shield-full.png",
+   "png2x": "shield-full@2x.png",
+   "svg": "svg/shield-full.svg",
+   "size": [
+    64,
+    64
+   ]
+  },
+  "shield-half": {
+   "png": "shield-half.png",
+   "png2x": "shield-half@2x.png",
+   "svg": "svg/shield-half.svg",
+   "size": [
+    64,
+    64
+   ]
+  },
+  "slider-knob": {
+   "png": "slider-knob.png",
+   "png2x": "slider-knob@2x.png",
+   "svg": "svg/slider-knob.svg",
+   "size": [
+    48,
+    48
+   ]
+  },
+  "slider-track": {
+   "png": "slider-track.png",
+   "png2x": "slider-track@2x.png",
+   "svg": "svg/slider-track.svg",
+   "size": [
+    300,
+    24
+   ],
+   "nineSlice": {
+    "left": 12,
+    "top": 0,
+    "right": 12,
+    "bottom": 0
+   }
+  },
+  "star-empty": {
+   "png": "star-empty.png",
+   "png2x": "star-empty@2x.png",
+   "svg": "svg/star-empty.svg",
+   "size": [
+    96,
+    96
+   ]
+  },
+  "star-full": {
+   "png": "star-full.png",
+   "png2x": "star-full@2x.png",
+   "svg": "svg/star-full.svg",
+   "size": [
+    96,
+    96
+   ]
+  },
+  "toggle-off": {
+   "png": "toggle-off.png",
+   "png2x": "toggle-off@2x.png",
+   "svg": "svg/toggle-off.svg",
+   "size": [
+    112,
+    56
+   ]
+  },
+  "toggle-on": {
+   "png": "toggle-on.png",
+   "png2x": "toggle-on@2x.png",
+   "svg": "svg/toggle-on.svg",
+   "size": [
+    112,
+    56
+   ]
+  }
+ }
+}

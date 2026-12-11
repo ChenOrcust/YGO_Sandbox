@@ -1,0 +1,4 @@
+﻿Fantasy UI Kit by vinish.dev — https://vinish.dev/free-2d-game-assets/fantasy-ui
+License: Creative Commons Attribution 4.0 International — https://creativecommons.org/licenses/by/4.0/
+Used assets: panel, wood button normal/hover/pressed, red button normal, and ui.json slice metadata.
+Changes: CSS nine-slice scaling, using the panel border over a dark background, and combining the assets with this application's colors and layout.

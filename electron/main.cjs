@@ -1,6 +1,14 @@
-const { app, BrowserWindow, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, screen } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
+const fsSync = require('fs');
+
+let DatabaseSync = null;
+try {
+  ({ DatabaseSync } = require('node:sqlite'));
+} catch {
+  DatabaseSync = null;
+}
 
 const isDev = !app.isPackaged;
 const getAutoSavePath = () =>
@@ -143,9 +151,11 @@ async function loadExpansionCards(directory) {
 }
 
 function createWindow() {
+  const workArea = screen.getPrimaryDisplay().workAreaSize;
+  const scale = Math.min(1, workArea.width / 1300, workArea.height / 1000);
   const win = new BrowserWindow({
-    width: 1440,
-    height: 900,
+    width: Math.max(960, Math.floor(1300 * scale)),
+    height: Math.max(640, Math.floor(1000 * scale)),
     minWidth: 960,
     minHeight: 640,
     title: 'YGO Combo Sandbox',
@@ -307,6 +317,101 @@ ipcMain.handle('read-local-card-image', async (_event, options) => {
     }
   }
   return { ok: false };
+});
+
+function findCardDatabases(directory) {
+  const files = [];
+  const seen = new Set();
+  const add = (filePath) => {
+    if (seen.has(filePath)) return;
+    try {
+      if (fsSync.statSync(filePath).isFile()) {
+        seen.add(filePath);
+        files.push(filePath);
+      }
+    } catch {
+      // 忽略不存在的候选路径
+    }
+  };
+  const scan = (dir, depth = 0) => {
+    if (depth > 3) return;
+    let entries;
+    try {
+      entries = fsSync.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isFile() && /\.cdb$/i.test(entry.name)) add(full);
+      else if (entry.isDirectory()) scan(full, depth + 1);
+    }
+  };
+  if (!directory) return files;
+  add(path.join(directory, 'cards.cdb'));
+  scan(directory);
+  return files;
+}
+
+function searchLocalCardPool(directory, keyword, limit = 100) {
+  if (!DatabaseSync) {
+    throw new Error('当前 Electron 版本不支持 node:sqlite，无法读取本地卡池');
+  }
+  const files = findCardDatabases(directory);
+  if (files.length === 0) {
+    throw new Error('未在游戏目录中找到 cards.cdb 或 .cdb 文件');
+  }
+  const needle = String(keyword ?? '').trim();
+  if (!needle) return [];
+  const numeric = /^\d+$/.test(needle);
+  const byId = new Map();
+
+  for (const file of files) {
+    let db = null;
+    try {
+      try {
+        db = new DatabaseSync(file, { readOnly: true });
+      } catch {
+        db = new DatabaseSync(file);
+      }
+      const sql = numeric
+        ? 'SELECT t.id, t.name, t.desc, d.type FROM texts t LEFT JOIN datas d ON d.id = t.id WHERE t.id = ? LIMIT ?'
+        : 'SELECT t.id, t.name, t.desc, d.type FROM texts t LEFT JOIN datas d ON d.id = t.id WHERE instr(lower(t.name), lower(?)) > 0 OR instr(lower(t.desc), lower(?)) > 0 LIMIT ?';
+      const params = numeric ? [Number(needle), limit] : [needle, needle, limit];
+      const rows = db.prepare(sql).all(...params);
+      for (const row of rows) {
+        const id = String(row.id ?? '').trim();
+        if (!id || byId.has(id)) continue;
+        byId.set(id, {
+          id,
+          name: String(row.name ?? id),
+          desc: String(row.desc ?? ''),
+          type: row.type ?? null,
+        });
+      }
+    } catch {
+      // 单个卡池文件损坏时跳过
+    } finally {
+      try {
+        db?.close();
+      } catch {
+        // 忽略关闭错误
+      }
+    }
+  }
+  return [...byId.values()].slice(0, limit);
+}
+
+ipcMain.handle('search-local-card-pool', async (_event, payload) => {
+  const directory = payload?.directory ?? '';
+  const keyword = payload?.keyword ?? '';
+  const limit = Number(payload?.limit ?? 100);
+  try {
+    const results = searchLocalCardPool(directory, keyword, limit);
+    return { ok: true, results };
+  } catch (err) {
+    return { ok: false, results: [], error: String(err) };
+  }
 });
 
 ipcMain.handle('fetch-url', async (_event, url, options) => {

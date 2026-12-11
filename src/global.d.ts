@@ -35,6 +35,11 @@ declare global {
         originalCardId?: string;
         altArtId?: string;
       }) => Promise<{ ok: boolean; dataUrl?: string; filePath?: string }>;
+      searchLocalCardPool: (options: { directory: string; keyword: string; limit?: number }) => Promise<{
+        ok: boolean;
+        results?: { id: string; name: string; desc: string; type?: number | null }[];
+        error?: string;
+      }>;
       fetchUrl: (url: string, options?: RequestInit) => Promise<{ ok: boolean; text?: string; error?: string }>;
     };
   }

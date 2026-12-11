@@ -79,9 +79,12 @@ export interface DeckEntry {
 }
 
 export type ImageSource = 'local' | 'remote';
+export type BoardTheme = 'classic' | 'arcane' | 'tech' | 'kenney-scifi' | 'vinish-fantasy' | 'annomotion-dark' | 'custom';
 
 export interface AppSettings {
   imageSource: ImageSource;
   gameDirectory: string;
   gameName: string;
+  boardTheme?: BoardTheme;
+  boardBackground?: string;
 }

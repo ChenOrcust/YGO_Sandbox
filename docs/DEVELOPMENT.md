@@ -87,6 +87,11 @@
 - 全站 UI 已切换为参考 Master Duel 氛围的深蓝紫 / 金色 / 蓝色配色；CSS 颜色集中在 `src/styles.css` 的 `--md-*` 变量中，Konva 画布颜色集中在 `src/components/Canvas.tsx` 的 `THEME` 常量中。
 - 场上叠放：后放的卡位于顶层；手持卡点击已有卡片可直接叠放；右键任意卡都可打开所在区域的卡片列表。
 - 项目显示名已统一为 `YGO Combo Sandbox`，npm 包名为 `ygo-combo-sandbox`。
+- 顶部新增 `文件 / 编辑 / 展开 / 视图` 菜单；文件操作集中在「文件」菜单，卡图设置放在「视图」菜单。
+- 工具栏改为四个彩色分组面板：`卡片库`（蓝）、`台面操作`（灰蓝）、`快照`（绿）、`展开路线`（金）。窄窗口下按面板整体换行，避免单个按钮散乱排列。
+- 新增卡片检索：默认走百鸽 YGOCDB `https://ygocdb.com/api/v0/?search=` 的完整中文卡池，可搜索卡名、效果文本和卡密；可切换 YGOPRODeck 英文卡池或本地 YGOPRO 卡池。关键词按完整短语过滤，不再命中只包含单个字的卡。结果可多选批量加入，也可右键加入主卡组/副卡组。
+- 本地 YGOPRO 卡池通过 Electron `node:sqlite` 读取游戏目录下的 `cards.cdb` 以及 `expansions` 中的 `.cdb` 文件；不再读取本地 JSON 或当前沙盘资料作为检索来源。
+- 新增副卡组：标准场地增加 `sideDeck` 区域；YDK 的 `side` 段落会导入副卡组；主卡组与副卡组在同一管理窗口分区显示，支持跨区拖动。
 
 ### 发行配置
 
@@ -168,6 +173,7 @@ YGO_Sandbox/
 │  │  ├─ Canvas.tsx                  # Konva 场地、区域、卡片渲染和交互
 │  │  ├─ CardContextMenu.tsx         # 场上卡片右键菜单
 │  │  ├─ CardDetailModal.tsx         # 卡图/卡名/效果描述查看与编辑
+│  │  ├─ CardSearchModal.tsx          # 卡名/关键词/卡密检索与多张加入
 │  │  ├─ CounterDialog.tsx           # 指示物设置弹窗
 │  │  ├─ ExpansionTreeModal.tsx      # SVG 图形化展开树
 │  │  ├─ MissingCardsDialog.tsx      # YDK 先行卡/DIY 卡信息补全
@@ -175,13 +181,14 @@ YGO_Sandbox/
 │  │  ├─ SettingsModal.tsx           # 卡图来源与游戏目录设置
 │  │  ├─ SnapshotPanel.tsx           # 侧栏当前 Combo 节点列表
 │  │  ├─ Toolbar.tsx                 # 工具栏：导入、添加卡、快照、Combo 管理、保存/打开
-│  │  └─ ZoneGridModal.tsx           # 卡组/墓地/除外/叠放卡列表
+│  │  └─ ZoneGridModal.tsx           # 卡组/副卡组/墓地/除外/叠放卡列表
 │  ├─ presets/
 │  │  └─ yugioh.ts            # 游戏王场地布局与查询接口配置
 │  ├─ store/
 │  │  └─ useSandbox.ts        # Zustand 全局状态与所有业务操作
 │  └─ utils/
 │     ├─ cardLookup.ts        # 在线卡名/效果查询、原版定位、本地/远程卡图解析
+│     ├─ cardSearch.ts        # 完整卡池检索（YGOCDB 中文 / YGOPRODeck 英文 / YGOPRO cdb）
 │     ├─ sandboxBundle.ts     # JSON 与 DIY 素材的打包/还原
 │     ├─ useCardImage.ts      # 按来源解析并加载卡图
 │     └─ ydk.ts               # YDK 文件解析
@@ -454,6 +461,7 @@ interface Region {
 | `counterMode` | 指示物设置模式 |
 | `filePath` | 已绑定的沙盘 JSON 路径；`null` 表示临时沙盘 |
 | `snapshotName` | 工具栏快照名称草稿 |
+| `comboNameDraft` | 工具栏与右侧栏共享的展开名称草稿 |
 | `undoStack` | 最多 50 条可撤销状态快照 |
 
 ### 8.2 辅助函数
@@ -472,11 +480,13 @@ interface Region {
 | 操作 | 说明 |
 | --- | --- |
 | `addCard(init?)` | 默认加入 `deck` |
+| `addCards(templates, zone, count)` | 批量加入检索结果；库去重 |
 | `selectCard(id)` | 选中卡，可能同步 `activeZone` |
 | `setActiveZone(zone)` | 打开区域列表 |
 | `setHeldCard(id)` | 拿起卡 |
 | `setCounterMode(on)` | 开关指示物模式 |
 | `placeCard(id, zone, stackIndex?)` | 放卡到区域，不自动打开列表 |
+| `moveCard(id, zone, stackIndex?)` | 跨区移动；移动到卡组区域时同步更新 `homeZone/homeIndex` |
 | `shiftStack(id, direction)` | 调整叠放顺序（兼容旧调用） |
 | `reorderCard(id, targetId)` | 拖动排序：把卡片放到目标卡片位置 |
 | `removeSelected()` | 删除选中卡 |
@@ -505,12 +515,13 @@ interface Region {
 
 | 操作 | 说明 |
 | --- | --- |
-| `importDeck(text)` | 解析 YDK、在线查询（含原版/异画映射）、替换当前卡组、返回缺失卡密 |
+| `importDeck(text)` | 解析 YDK 的 `main` / `extra` / `side`、在线查询（含原版/异画映射）、替换当前卡组、返回缺失卡密 |
 | `toFile()` | 导出 `SandboxFile` |
 | `loadFile(file)` | 导入 JSON，兼容旧单树格式；不进入撤销栈 |
 | `setFilePath(path)` | 绑定或解除当前沙盘 JSON 路径 |
 | `setTitle(title)` | 更新沙盘标题；不进入撤销栈 |
 | `setSnapshotName(name)` | 更新快照名称草稿 |
+| `setComboNameDraft(name)` | 更新共享展开名称草稿，不进入撤销栈 |
 | `undo()` | 恢复撤销栈顶部的持久化状态；UI 临时状态一并清空 |
 | `clearBoard()` | 清空台面：所有卡回到 `homeZone`，恢复初始状态和顺序，保留 `library` 和 Combo |
 | `clearAll()` | 清空所有卡：清空 `cards`、`library`、Combo，并创建默认展开 |
@@ -546,17 +557,20 @@ interface Region {
 
 职责：
 
-- 添加文字卡 / 图片卡，支持数量，默认加入卡组。
-- 导入 YDK。
-- 指示物模式。
+- 渲染顶部菜单：`文件`（新建/打开/保存/另存/导入）、`编辑`（撤销/清空）、`展开`（新建/重命名/树/删除）、`视图`（卡图设置）。
+- 菜单采用点击展开、悬停切换、点击外部或 `Esc` 关闭。
+- 渲染四个彩色工具面板：卡片库、台面操作、快照、展开路线。
+- 添加文字卡 / 图片卡，每次加入一张，默认加入卡组。
+- 导入 YDK；浏览器模式下可通过「文件 → 导入 JSON」读取沙盘。
+- 指示物模式、撤销、清空台面。
 - 记录快照。
-- Combo 新建、重命名、删除、切换、打开展开树。
-- 新建 / 保存 / 另存 / 打开沙盘 JSON。
-- 清空台面：所有卡回到卡组/额外卡组并恢复初始状态，不删除导入卡组和 Combo。
+- Combo 新建、重命名、删除、切换、打开展开树；展开名称使用 store 中的共享草稿 `comboNameDraft`，与右侧标题输入框同步，新建后自动聚焦并全选。
 - 清空所有卡：删除场上卡、导入卡组和卡片资料，并重建默认展开。
 
 改动入口：
 
+- 新增菜单项时，在 `renderMenu()` 对应分支添加，并统一用 `runMenuAction()` 关闭菜单。
+- 新增工具分组时，添加 `.tool-panel` 并定义 `--panel-accent` / `--panel-tint`。
 - 新增导入方式、快照命名规则、Combo 管理按钮。
 
 ### `Canvas.tsx`
@@ -706,7 +720,7 @@ const THEME = { stage, region, regionBorder, regionActive, label, card, cardText
 职责：
 
 - 右侧栏平铺显示当前 Combo 节点列表，不再按 `parentId` 缩进。
-- 展开名称可在标题输入框直接修改。
+- 展开名称输入框与工具栏共用 `comboNameDraft`；按 `Enter` 才提交为当前展开的新名称，失焦不会误改旧展开。输入名称后直接点击工具栏「新建」会用该名称创建新展开。
 - 点击节点调用 `gotoNode` 回到该节点盘面。
 - 右键节点打开 `NodeMenu`，重命名节点和编辑备注。
 - 文本编辑不进入撤销栈，避免逐字输入占用历史。
@@ -726,6 +740,7 @@ const THEME = { stage, region, regionBorder, regionActive, label, card, cardText
 - `choose-directory`：选择游戏目录或卡图目录。
 - `read-expansion-cards`：从 `expansions` 下的 `test-release-v2.json`、`test-release.json`、`pre-release-code2name.json` 提取先行卡资料。
 - `read-local-card-image`：按 ID 候选从本地目录读取卡图并返回 Data URL。
+- `search-local-card-pool`：扫描游戏目录及 `expansions` 下的 `.cdb` 文件，用 `node:sqlite` 检索卡名/效果/卡密。
 - `fetch-url`：代理外部请求，规避浏览器 CORS。
 
 `preload.cjs`：
@@ -958,7 +973,7 @@ const THEME = { stage, region, regionBorder, regionActive, label, card, cardText
 ### A. 卡片基础
 
 1. 启动 `npm run dev` 或 `npm start`。
-2. 输入卡名，数量填 3，点击“添加文字卡”。
+2. 输入卡名，点击三次“文字卡”。
 3. 打开卡组列表，确认出现 3 张卡。
 4. 右键其中一张，打开详情，修改卡名和效果并保存。
 5. 重新打开详情，确认修改保留。
@@ -1007,18 +1022,24 @@ const THEME = { stage, region, regionBorder, regionActive, label, card, cardText
 7. 导入异画卡密 `46986415`，确认卡名为「黑魔术师」，详情显示卡组卡密 `46986415` 和原版卡密 `46986414`。
 8. 打开「卡图设置」，切到本地模式并选择 YGOPro2 根目录，确认卡图能从 `picture/card` 读取，且 `expansions` 中的先行卡资料能被 YDK 导入识别。
 9. 给一张 DIY 卡上传卡图，保存沙盘后确认出现同名 `.assets` 目录；复制 JSON 与 `.assets` 到另一处再打开，确认卡图恢复。
+10. 导入含 `side` 段的 YDK，确认导入提示包含副卡数量，场上有副卡组区域。
+11. 打开主卡组或副卡组，确认同一窗口内分栏显示；拖动一张卡跨区移动，确认卡组和 `homeZone` 都更新。
+12. 打开「检索卡片」，搜索「青眼」，确认不会命中只包含“眼”或“龙”等单字的无关卡；再切换到本地 YGOPRO 卡池搜索同一关键词，确认能从 `cards.cdb` 返回结果。
 
 ### F. 布局
 
 1. 确认两个额外怪兽区分别在怪兽区2和4上方。
 2. 确认它们与主要格子一样大。
-3. 确认场上卡组/额外卡组显示卡背。
+3. 确认场上主卡组/副卡组/额外卡组显示卡背。
 4. 确认打开卡组/额外卡组列表显示正面卡图。
 5. 确认墓地/除外不显示卡背。
 6. 确认工具栏、区域、弹窗、展开树均为深蓝紫 / 金色 / 蓝色主题，选中和悬停有明确反馈。
 7. 打开一个 JSON，确认主标题下方显示该文件名；另存为新文件名后，确认标题和 JSON 内 `title` 都同步更新。
 8. 点击「新建沙盘」，确认卡片、Combo 被清空，标题变为“未命名沙盘”，文件绑定解除。
-9. 打开已有 JSON 后点击「另存沙盘」，确认弹出保存对话框，原文件保留，新文件及其 `.assets` 目录生成成功。
+9. 打开已有 JSON 后从「文件 → 另存沙盘」，确认弹出保存对话框，原文件保留，新文件及其 `.assets` 目录生成成功。
+10. 依次打开 `文件 / 编辑 / 展开 / 视图` 菜单，确认菜单能展开、悬停可切换、点击外部或 `Esc` 可关闭。
+11. 确认工具区按卡片库、台面操作、快照、展开路线四个面板显示，且颜色区分明确。
+12. 缩小窗口宽度，确认工具面板整体换行，按钮不会散乱挤压。
 
 ### G. 清空操作
 
@@ -1076,6 +1097,9 @@ const THEME = { stage, region, regionBorder, regionActive, label, card, cardText
 
 11. **备用卡图不写入卡片数据**  
     `useCardImage()` 只在显示层替换 URL，不会覆盖用户保存的 `imageUrl`；每次启动会重新查询并依赖缓存/API。
+
+12. **本地卡池检索依赖 Electron 的 node:sqlite**  
+    选择「本地 YGOPRO 卡池」时会读取游戏目录下的 `.cdb` 文件；浏览器调试模式没有该能力，只能使用远程卡池。
 
 ---
 

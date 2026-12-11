@@ -3,115 +3,147 @@ import { useSandbox } from '../store/useSandbox';
 import type { CardInstance } from '../types';
 import { useCardImage } from '../utils/useCardImage';
 
-export interface ZoneGridModalProps {
-  onViewDetail: (id: string) => void;
-}
-
 function CardThumb({
   card,
   dragging,
-  onClick,
-  onContext,
+  over,
   onDragStart,
   onDragEnd,
+  onDragOver,
+  onDrop,
+  onClick,
+  onContext,
 }: {
   card: CardInstance;
   dragging: boolean;
-  onClick: () => void;
-  onContext: () => void;
+  over: boolean;
   onDragStart: () => void;
   onDragEnd: () => void;
+  onDragOver: () => void;
+  onDrop: () => void;
+  onClick: () => void;
+  onContext: (x: number, y: number) => void;
 }) {
-  const { url, failed } = useCardImage(card);
+  const imageUrl = useCardImage(card).url;
 
   return (
-    <button
-      className={`thumb ${dragging ? 'dragging' : ''}`}
-      draggable
-      onClick={onClick}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        onContext();
-      }}
-      onDragStart={(e) => {
-        e.dataTransfer.effectAllowed = 'move';
-        onDragStart();
-      }}
-      onDragEnd={onDragEnd}
-      title={`${card.name}（拖动调整顺序 / 左键拿起 / 右键查看描述）`}
-    >
-      <div className="thumb-img">
-        {url && !failed ? <img src={url} alt={card.name} /> : <span className="thumb-text">{card.name}</span>}
-      </div>
+    <div className={`grid-cell ${over ? 'drop-target' : ''}`}>
+      <button
+        className={`thumb ${dragging ? 'dragging' : ''}`}
+        draggable
+        onClick={onClick}
+        onDragStart={(e) => {
+          e.dataTransfer.effectAllowed = 'move';
+          onDragStart();
+        }}
+        onDragEnd={onDragEnd}
+        onDragOver={(e) => {
+          e.preventDefault();
+          onDragOver();
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onDrop();
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          onContext(e.clientX, e.clientY);
+        }}
+        title={card.name}
+      >
+        <div className="thumb-img">
+          {imageUrl ? (
+            <img src={imageUrl} alt={card.name} />
+          ) : (
+            <div className="thumb-text">{card.name}</div>
+          )}
+          {!card.faceUp && <span className="face-down-mark">里</span>}
+        </div>
+      </button>
       <div className="thumb-label">{card.name}</div>
-    </button>
+    </div>
   );
 }
 
-export function ZoneGridModal({ onViewDetail }: ZoneGridModalProps) {
-  const board = useSandbox((s) => s.board);
-  const cards = useSandbox((s) => s.cards);
+export function ZoneGridModal({
+  onCardContext,
+}: {
+  onCardContext: (id: string, x: number, y: number) => void;
+}) {
   const activeZone = useSandbox((s) => s.activeZone);
   const setActiveZone = useSandbox((s) => s.setActiveZone);
+  const cards = useSandbox((s) => s.cards);
   const setHeldCard = useSandbox((s) => s.setHeldCard);
   const reorderCard = useSandbox((s) => s.reorderCard);
+  const moveCard = useSandbox((s) => s.moveCard);
+  const board = useSandbox((s) => s.board);
+
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
 
   if (!activeZone) return null;
 
   const region = board.regions.find((r) => r.id === activeZone);
-  const list = cards
-    .filter((card) => card.zone === activeZone)
-    .sort((a, b) => b.stackIndex - a.stackIndex);
+  const draggingCard = cards.find((card) => card.instanceId === draggingId) ?? null;
 
-  const clearDrag = () => {
+  const sortedByZone = (zone: string) =>
+    cards
+      .filter((card) => card.zone === zone)
+      .sort((a, b) => b.stackIndex - a.stackIndex);
+
+  const finishDrag = () => {
     setDraggingId(null);
     setOverId(null);
   };
 
+  const dropOnCard = (target: CardInstance) => {
+    if (!draggingId || draggingId === target.instanceId) {
+      finishDrag();
+      return;
+    }
+    if (draggingCard?.zone === target.zone) {
+      reorderCard(draggingId, target.instanceId);
+    } else {
+      moveCard(draggingId, target.zone, target.stackIndex + 1);
+    }
+    finishDrag();
+  };
+
+  const renderCard = (card: CardInstance) => (
+    <CardThumb
+      key={card.instanceId}
+      card={card}
+      dragging={draggingId === card.instanceId}
+      over={overId === card.instanceId}
+      onDragStart={() => setDraggingId(card.instanceId)}
+      onDragEnd={finishDrag}
+      onDragOver={() => setOverId(card.instanceId)}
+      onDrop={() => dropOnCard(card)}
+      onClick={() => {
+        setHeldCard(card.instanceId);
+        setActiveZone(null);
+      }}
+      onContext={(x, y) => onCardContext(card.instanceId, x, y)}
+    />
+  );
+
+  const list = sortedByZone(activeZone);
+
   return (
-    <div className="modal-backdrop" onClick={() => setActiveZone(null)}>
-      <div className="grid-modal" onClick={(e) => e.stopPropagation()}>
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setActiveZone(null)}>
+      <div className="grid-modal">
         <div className="modal-header">
-          <div className="modal-title">{region?.name ?? activeZone} · {list.length} 张</div>
+          <div className="modal-title">
+            {region?.name ?? activeZone}
+          </div>
           <button onClick={() => setActiveZone(null)}>关闭</button>
         </div>
-        <div className="grid-hint">拖动卡片调整叠放顺序；左键拿起卡片放到场上；右键查看/编辑卡描述。</div>
-        {list.length === 0 ? (
-          <div className="muted empty">该区域暂无卡片。</div>
-        ) : (
-          <div className="card-grid">
-            {list.map((card) => (
-              <div
-                key={card.instanceId}
-                className={`grid-cell ${overId === card.instanceId && draggingId !== card.instanceId ? 'drop-target' : ''}`}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect = 'move';
-                  setOverId(card.instanceId);
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  if (draggingId) reorderCard(draggingId, card.instanceId);
-                  clearDrag();
-                }}
-              >
-                <CardThumb
-                  card={card}
-                  dragging={draggingId === card.instanceId}
-                  onClick={() => {
-                    setHeldCard(card.instanceId);
-                    setActiveZone(null);
-                  }}
-                  onContext={() => onViewDetail(card.instanceId)}
-                  onDragStart={() => setDraggingId(card.instanceId)}
-                  onDragEnd={clearDrag}
-                />
-              </div>
-            ))}
-          </div>
-        )}
+        <div className="grid-hint">
+          点击卡片拿起，拖动卡片调整叠放顺序。
+        </div>
+
+        <div className="card-grid">{list.map(renderCard)}</div>
       </div>
     </div>
   );

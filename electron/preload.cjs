@@ -12,5 +12,6 @@ contextBridge.exposeInMainWorld('sandboxAPI', {
   chooseDirectory: (currentPath) => ipcRenderer.invoke('choose-directory', currentPath),
   readExpansionCards: (options) => ipcRenderer.invoke('read-expansion-cards', options),
   readLocalCardImage: (options) => ipcRenderer.invoke('read-local-card-image', options),
+  searchLocalCardPool: (options) => ipcRenderer.invoke('search-local-card-pool', options),
   fetchUrl: (url, options) => ipcRenderer.invoke('fetch-url', url, options),
 });

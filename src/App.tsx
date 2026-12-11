@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Canvas } from './components/Canvas';
 import { CardContextMenu } from './components/CardContextMenu';
 import { CardDetailModal } from './components/CardDetailModal';
+import { CardSearchModal } from './components/CardSearchModal';
 import { CounterDialog } from './components/CounterDialog';
 import { ExpansionTreeModal } from './components/ExpansionTreeModal';
 import { MissingCardsDialog } from './components/MissingCardsDialog';
@@ -93,12 +94,20 @@ function restoreFocus(snapshot: FocusSnapshot | null) {
 }
 
 export default function App() {
+  const boardTheme = useSandbox((s) => s.boardTheme);
+  useEffect(() => {
+    document.documentElement.dataset.boardTheme = boardTheme;
+    return () => { delete document.documentElement.dataset.boardTheme; };
+  }, [boardTheme]);
   const [counterTargetId, setCounterTargetId] = useState<string | null>(null);
   const [contextTarget, setContextTarget] = useState<ContextTarget | null>(null);
+  const [createCardOpen, setCreateCardOpen] = useState(false);
+  const [restoring, setRestoring] = useState(true);
   const [detailTargetId, setDetailTargetId] = useState<string | null>(null);
   const [missingCards, setMissingCards] = useState<string[]>([]);
   const [treeOpen, setTreeOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [cardSearchOpen, setCardSearchOpen] = useState(false);
 
   const persistSandbox = useCallback(async (saveAs: boolean) => {
     const focus = captureFocus();
@@ -203,6 +212,10 @@ export default function App() {
       if (settings.imageSource) state.setImageSource(settings.imageSource);
       if (typeof settings.gameDirectory === 'string') state.setGameDirectory(settings.gameDirectory);
       if (typeof settings.gameName === 'string') state.setGameName(settings.gameName);
+      if (settings.boardTheme && ['classic', 'arcane', 'tech', 'kenney-scifi', 'vinish-fantasy', 'annomotion-dark', 'custom'].includes(settings.boardTheme)) {
+        const theme = ['classic', 'arcane'].includes(settings.boardTheme) ? 'annomotion-dark' : settings.boardTheme === 'tech' ? 'kenney-scifi' : settings.boardTheme;
+        state.setBoardAppearance(theme, typeof settings.boardBackground === 'string' ? settings.boardBackground : '');
+      }
     })();
   }, []);
 
@@ -241,6 +254,7 @@ export default function App() {
         console.warn('自动加载沙盘失败', err);
       }
       if (cancelled) return;
+      setRestoring(false);
       unsubscribe = useSandbox.subscribe(schedule);
       schedule();
     })();
@@ -277,6 +291,7 @@ export default function App() {
 
   return (
     <div className="app">
+      {restoring && <div className="startup-overlay" role="status">正在恢复上次沙盘…</div>}
       <Toolbar
         onMissingCards={setMissingCards}
         onOpenTree={() => setTreeOpen(true)}
@@ -285,6 +300,8 @@ export default function App() {
         onSaveAs={() => void saveAsSandbox()}
         onOpen={() => void openSandbox()}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenCardSearch={() => setCardSearchOpen(true)}
+        onCreateCard={() => setCreateCardOpen(true)}
       />
       <div className="workspace">
         <div className="canvas-wrap">
@@ -297,7 +314,9 @@ export default function App() {
           <SnapshotPanel />
         </div>
       </div>
-      <ZoneGridModal onViewDetail={setDetailTargetId} />
+      <ZoneGridModal
+        onCardContext={(id, x, y) => setContextTarget({ id, x, y })}
+      />
       <CounterDialog cardId={counterTargetId} onClose={() => setCounterTargetId(null)} />
       <CardContextMenu
         cardId={contextTarget?.id ?? null}
@@ -306,10 +325,13 @@ export default function App() {
         onClose={() => setContextTarget(null)}
         onShowMaterials={(zone) => useSandbox.getState().setActiveZone(zone)}
         onViewDetail={setDetailTargetId}
+        onCounter={setCounterTargetId}
       />
       <CardDetailModal cardId={detailTargetId} onClose={() => setDetailTargetId(null)} />
+      {createCardOpen && <CardDetailModal cardId={null} create onClose={() => setCreateCardOpen(false)} />}
       <MissingCardsDialog passcodes={missingCards} onClose={() => setMissingCards([])} />
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
+      {cardSearchOpen && <CardSearchModal onClose={() => setCardSearchOpen(false)} />}
       {treeOpen && <ExpansionTreeModal onClose={() => setTreeOpen(false)} />}
     </div>
   );

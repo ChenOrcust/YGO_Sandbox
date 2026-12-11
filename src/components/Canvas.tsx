@@ -3,6 +3,10 @@ import { Group, Image as KonvaImage, Layer, Rect, Stage, Text } from 'react-konv
 import { cardsInZone, useSandbox } from '../store/useSandbox';
 import type { CardInstance, Region } from '../types';
 import { useCardImage } from '../utils/useCardImage';
+import { MARKERS } from '../utils/markers';
+import arcaneMat from '../assets/boards/arcane-mat.png';
+import techMat from '../assets/boards/tech-mat.png';
+import ironMat from '../assets/boards/iron-mat.png';
 
 const CARD_W = 68;
 const CARD_H = 96;
@@ -10,21 +14,28 @@ const CARD_BACK = './card-back.jpg';
 const BACK_RATIO = 400 / 580;
 
 const THEME = {
-  stage: '#101426',
-  region: '#232b4f',
-  regionBorder: '#53649b',
+  stage: '#102320',
+  region: '#1d3935',
+  regionBorder: '#607e70',
   regionActive: '#f2d78c',
-  label: '#9aa8cf',
+  label: '#a9c1ae',
   card: '#fdfaf2',
   cardText: '#20243a',
   cardBorder: '#7b86ab',
   cardSelected: '#f2d78c',
-  shadow: '#050817',
+  shadow: '#030c0a',
   effect: '#4fd1a5',
   counter: '#ff6b7f',
 };
 
 const BACK_ZONES = new Set(['deck', 'extraDeck']);
+
+function MarkerImage({ url, index, color }: { url: string; index: number; color?: string }) {
+  const image = useImage(url);
+  const x = 3 + (index % 3) * 21;
+  const y = 3 + Math.floor(index / 3) * 21;
+  return image ? <Group listening={false}><Rect x={x} y={y} width={20} height={20} cornerRadius={10} fill={color ?? '#283f42'} stroke="#e8d5a5" strokeWidth={1} /><KonvaImage image={image} x={x + 3} y={y + 3} width={14} height={14} /></Group> : null;
+}
 
 function useImage(src: string | null): HTMLImageElement | null {
   const [img, setImg] = useState<HTMLImageElement | null>(null);
@@ -77,6 +88,7 @@ function CardView({
       opacity={held ? 0.5 : 1}
       onClick={(e) => {
         e.cancelBubble = true;
+        if (e.evt.button !== 0) return;
         onPick();
       }}
       onTap={(e) => {
@@ -107,6 +119,10 @@ function CardView({
       ) : (
         <Text x={5} y={12} width={CARD_W - 10} text={card.name} fontSize={11} fill={THEME.cardText} align="center" />
       )}
+      {String(card.state.custom.markers ?? '').split(',').filter(Boolean).map((id, index) => {
+        const marker = MARKERS.find((item) => item.id === id);
+        return marker ? <MarkerImage key={id} url={marker.url} color={marker.color} index={index} /> : null;
+      })}
       {card.state.effectUsed && (
         <Text x={4} y={CARD_H - 34} text="已发动" fontSize={9} fill={THEME.effect} />
       )}
@@ -161,6 +177,9 @@ function RegionView({
   onCardContext: (id: string, x: number, y: number) => void;
 }) {
   const activeZone = useSandbox((s) => s.activeZone);
+  const boardTheme = useSandbox((s) => s.boardTheme);
+  const isTech = boardTheme === 'tech' || boardTheme === 'kenney-scifi';
+  const isArcane = boardTheme === 'arcane' || boardTheme === 'vinish-fantasy' || boardTheme === 'annomotion-dark';
   const isActive = region.id === activeZone;
   const isHand = region.kind === 'hand';
   const isList = region.kind === 'list';
@@ -182,17 +201,17 @@ function RegionView({
   };
 
   return (
-    <Group onClick={() => onRegionClick(region.id)} onTap={() => onRegionClick(region.id)}>
+    <Group onClick={(e) => { if (e.evt.button === 0) onRegionClick(region.id); }} onTap={() => onRegionClick(region.id)}>
       <Rect
         x={region.x}
         y={region.y}
         width={region.w}
         height={region.h}
-        fill={region.color ?? THEME.region}
-        stroke={isActive ? THEME.regionActive : THEME.regionBorder}
+        fill={boardTheme === 'classic' ? (region.color ?? THEME.region) : isTech ? '#0c2537' : boardTheme === 'annomotion-dark' ? '#25282b' : '#27251e'}
+        stroke={isActive ? THEME.regionActive : isTech ? '#509cb4' : boardTheme === 'annomotion-dark' ? '#93969a' : isArcane ? '#aa9060' : THEME.regionBorder}
         strokeWidth={isActive ? 2.5 : 1}
         cornerRadius={6}
-        opacity={0.9}
+        opacity={boardTheme === 'classic' ? 0.9 : 0.72}
         shadowColor={THEME.shadow}
         shadowBlur={isActive ? 10 : 4}
         shadowOpacity={isActive ? 0.6 : 0.35}
@@ -202,7 +221,7 @@ function RegionView({
         y={region.y + 4}
         text={`${region.name} (${cards.length})${totalCounters > 0 ? ` · 指示物 ${totalCounters}` : ''}`}
         fontSize={10}
-        fill={THEME.label}
+        fill={boardTheme === 'annomotion-dark' ? '#d1d2d2' : isArcane ? '#e0cba5' : isTech ? '#a8d7df' : THEME.label}
         listening={false}
       />
       {BACK_ZONES.has(region.id) && <ZoneBackMark region={region} />}
@@ -250,12 +269,26 @@ export function Canvas({ onCounterCard, onCardContext }: CanvasProps) {
   const heldCardId = useSandbox((s) => s.heldCardId);
   const counterMode = useSandbox((s) => s.counterMode);
   const board = useSandbox((s) => s.board);
+  const boardTheme = useSandbox((s) => s.boardTheme);
+  const isTech = boardTheme === 'tech' || boardTheme === 'kenney-scifi';
+  const isArcane = boardTheme === 'arcane' || boardTheme === 'vinish-fantasy' || boardTheme === 'annomotion-dark';
+  const boardBackground = useSandbox((s) => s.boardBackground);
+  const backgroundImage = useImage(boardTheme === 'custom' ? boardBackground : null);
+  const themedImage = useImage(boardTheme === 'annomotion-dark' ? ironMat : isArcane ? arcaneMat : isTech ? techMat : null);
   const setActiveZone = useSandbox((s) => s.setActiveZone);
   const setHeldCard = useSandbox((s) => s.setHeldCard);
   const placeCard = useSandbox((s) => s.placeCard);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
   const [pointer, setPointer] = useState({ x: 0, y: 0 });
+  const padding = 18;
+  const minX = board.regions.length ? Math.min(...board.regions.map((r) => r.x)) - padding : 0;
+  const minY = board.regions.length ? Math.min(...board.regions.map((r) => r.y)) - padding : 0;
+  const maxX = board.regions.length ? Math.max(...board.regions.map((r) => r.x + r.w)) + padding : board.width;
+  const maxY = board.regions.length ? Math.max(...board.regions.map((r) => r.y + r.h)) + padding : board.height;
+  const contentWidth = Math.max(1, maxX - minX);
+  const contentHeight = Math.max(1, maxY - minY);
+  const imageRatio = backgroundImage ? Math.max(contentWidth / backgroundImage.width, contentHeight / backgroundImage.height) : 1;
 
   useEffect(() => {
     const element = wrapRef.current;
@@ -264,13 +297,13 @@ export function Canvas({ onCounterCard, onCardContext }: CanvasProps) {
       const width = element.clientWidth;
       const height = element.clientHeight;
       if (!width || !height) return;
-      setScale(Math.max(0.25, Math.min(width / board.width, height / board.height)));
+      setScale(Math.min(width / contentWidth, height / contentHeight));
     };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [board.width, board.height]);
+  }, [contentWidth, contentHeight]);
 
   const heldCard = cards.find((c) => c.instanceId === heldCardId);
 
@@ -291,32 +324,34 @@ export function Canvas({ onCounterCard, onCardContext }: CanvasProps) {
   };
 
   const handleCardContext = (id: string, x: number, y: number) => {
-    const rect = wrapRef.current?.getBoundingClientRect();
+    if (heldCardId) { setHeldCard(null); return; }
+    const rect = wrapRef.current?.querySelector('.konvajs-content')?.getBoundingClientRect();
     onCardContext(
       id,
-      (rect?.left ?? 0) + x * scale,
-      (rect?.top ?? 0) + y * scale,
+      (rect?.left ?? 0) + (x - minX) * scale,
+      (rect?.top ?? 0) + (y - minY) * scale,
     );
   };
 
   return (
     <div ref={wrapRef} className="canvas-stage-wrap">
       <Stage
-        width={board.width * scale}
-        height={board.height * scale}
+        width={contentWidth * scale}
+        height={contentHeight * scale}
         scaleX={scale}
         scaleY={scale}
         onMouseMove={(e) => {
           const p = e.target.getStage()?.getPointerPosition();
-          if (p) setPointer({ x: p.x / scale, y: p.y / scale });
+          if (p) setPointer({ x: p.x / scale + minX, y: p.y / scale + minY });
         }}
         onMouseDown={(e) => {
-          if (e.target === e.target.getStage()) {
+          if (e.evt.button === 0 && e.target === e.target.getStage()) {
             setHeldCard(null);
           }
         }}
         onContextMenu={(e) => {
           e.evt.preventDefault();
+          if (heldCardId) { setHeldCard(null); return; }
           const target = e.target;
           const hitCard =
             target.name() === 'card' ||
@@ -327,7 +362,13 @@ export function Canvas({ onCounterCard, onCardContext }: CanvasProps) {
         }}
       >
         <Layer>
-          <Rect x={0} y={0} width={board.width} height={board.height} fill={THEME.stage} />
+          <Rect x={0} y={0} width={contentWidth} height={contentHeight} fill={isTech ? '#081923' : isArcane ? '#191a17' : THEME.stage} />
+          {themedImage && <KonvaImage image={themedImage} width={contentWidth} height={contentHeight} listening={false} />}
+          {backgroundImage && boardTheme === 'custom' && <>
+            <KonvaImage image={backgroundImage} x={(contentWidth - backgroundImage.width * imageRatio) / 2} y={(contentHeight - backgroundImage.height * imageRatio) / 2} width={backgroundImage.width * imageRatio} height={backgroundImage.height * imageRatio} listening={false} />
+            <Rect width={contentWidth} height={contentHeight} fill="#081414" opacity={0.4} listening={false} />
+          </>}
+          <Group x={-minX} y={-minY}>
           {board.regions.map((region) => (
             <RegionView
               key={region.id}
@@ -361,6 +402,7 @@ export function Canvas({ onCounterCard, onCardContext }: CanvasProps) {
               <Text x={5} y={40} width={CARD_W - 10} text={heldCard.name} fontSize={11} fill={THEME.cardText} align="center" />
             </Group>
           )}
+          </Group>
         </Layer>
       </Stage>
     </div>

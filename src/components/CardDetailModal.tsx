@@ -5,17 +5,25 @@ import { useCardImage } from '../utils/useCardImage';
 export interface CardDetailModalProps {
   cardId: string | null;
   onClose: () => void;
+  create?: boolean;
 }
 
-export function CardDetailModal({ cardId, onClose }: CardDetailModalProps) {
+export function CardDetailModal({ cardId, onClose, create = false }: CardDetailModalProps) {
   const cards = useSandbox((s) => s.cards);
   const updateCardInfo = useSandbox((s) => s.updateCardInfo);
+  const addCard = useSandbox((s) => s.addCard);
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [imageUrl, setImageUrl] = useState('');
 
   useEffect(() => {
+    if (create) {
+      setName('');
+      setDescription('');
+      setImageUrl('');
+      return;
+    }
     if (!cardId) return;
     const card = cards.find((c) => c.instanceId === cardId);
     if (card) {
@@ -23,15 +31,14 @@ export function CardDetailModal({ cardId, onClose }: CardDetailModalProps) {
       setDescription(card.description);
       setImageUrl(card.imageUrl);
     }
-  }, [cardId]);
+  }, [cardId, create]);
 
   const card = cards.find((c) => c.instanceId === cardId);
   const { url: displayImageUrl, failed: displayImageFailed } = useCardImage(
     card ? { ...card, imageUrl } : null,
   );
 
-  if (!cardId) return null;
-  if (!card) return null;
+  if (!create && !card) return null;
 
   const handleImageFile = (file?: File) => {
     if (!file) return;
@@ -41,6 +48,13 @@ export function CardDetailModal({ cardId, onClose }: CardDetailModalProps) {
   };
 
   const handleSave = () => {
+    if (create) {
+      const cardName = name.trim() || '新卡片';
+      addCard({ name: cardName, fallbackText: cardName, description, imageUrl, zone: 'deck' });
+      onClose();
+      return;
+    }
+    if (!cardId || !card) return;
     updateCardInfo(cardId, {
       name,
       description,
@@ -55,8 +69,8 @@ export function CardDetailModal({ cardId, onClose }: CardDetailModalProps) {
       <div className="detail-modal" onClick={(e) => e.stopPropagation()}>
         <div className="detail-left">
           <div className="detail-card-image">
-            {displayImageUrl && !displayImageFailed ? (
-              <img src={displayImageUrl} alt={name} />
+            {(create ? imageUrl : displayImageUrl && !displayImageFailed ? displayImageUrl : '') ? (
+              <img src={create ? imageUrl : displayImageUrl ?? ''} alt={name} />
             ) : (
               <div className="detail-placeholder">{name || '无卡图'}</div>
             )}
@@ -82,11 +96,11 @@ export function CardDetailModal({ cardId, onClose }: CardDetailModalProps) {
               placeholder="输入效果文本 / 基本属性…"
             />
           </div>
-          <div className="detail-field">
+          {card && <div className="detail-field">
             <label>卡组卡密</label>
             <input value={card.cardId} readOnly />
-          </div>
-          {card.originalCardId && card.originalCardId !== card.cardId && (
+          </div>}
+          {card?.originalCardId && card.originalCardId !== card.cardId && (
             <div className="detail-field">
               <label>原版卡密</label>
               <input value={card.originalCardId} readOnly />

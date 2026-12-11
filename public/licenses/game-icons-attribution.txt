@@ -1,0 +1,4 @@
+﻿Game icons by Lorc, https://game-icons.net (CC BY 3.0: https://creativecommons.org/licenses/by/3.0/).
+Icons used: flame-spin, wave-crest, whirlwind, stone-block, sun, moon, focused-lightning.
+Originals: https://github.com/game-icons/icons/tree/master/lorc
+Changes: removed the solid black background to use a colored circular badge.

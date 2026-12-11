@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useSandbox } from '../store/useSandbox';
 import { NodeMenu } from './NodeMenu';
 
@@ -17,13 +17,12 @@ export function SnapshotPanel() {
   const setNodeNote = useSandbox((s) => s.setNodeNote);
   const combo = combos.find((c) => c.id === activeComboId) ?? combos[0];
   const nodes = combo?.nodes ?? [];
-  const [comboName, setComboName] = useState(combo?.name ?? '');
+  const currentNode = nodes.find((node) => node.id === combo?.currentNodeId);
+  const previous = nodes.find((node) => node.id === currentNode?.parentId);
+  const nextNodes = nodes.filter((node) => node.parentId === currentNode?.id);
+  const comboName = useSandbox((s) => s.comboNameDraft);
+  const setComboName = useSandbox((s) => s.setComboNameDraft);
   const [menu, setMenu] = useState<NodeMenuTarget | null>(null);
-
-  useEffect(() => {
-    setComboName(combo?.name ?? '');
-    setMenu(null);
-  }, [combo?.id, combo?.name]);
 
   const commitComboName = () => {
     if (!combo) return;
@@ -44,12 +43,20 @@ export function SnapshotPanel() {
           className="combo-name-input"
           value={comboName}
           onChange={(e) => setComboName(e.target.value)}
-          onBlur={commitComboName}
-          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+          onKeyDown={(e) => e.key === 'Enter' && commitComboName()}
           aria-label="展开名称"
-          title="点击可修改展开名称"
+          title="输入名称后按 Enter 重命名当前展开；也可在展开路线面板新建同名展开"
         />
         <span className="muted">（{nodes.length}）</span>
+      </div>
+      <div className="snapshot-navigation">
+        <button disabled={!previous} onClick={() => previous && gotoNode(previous.id)}>◀ 上一步</button>
+        {nextNodes.length <= 1 ? <button disabled={!nextNodes.length} onClick={() => nextNodes[0] && gotoNode(nextNodes[0].id)}>下一步 ▶</button> : (
+          <select aria-label="选择下一步分支" value="" onChange={(e) => e.target.value && gotoNode(e.target.value)}>
+            <option value="">选择下一步分支…</option>
+            {nextNodes.map((node) => <option key={node.id} value={node.id}>{node.name}</option>)}
+          </select>
+        )}
       </div>
       {nodes.length === 0 ? (
         <div className="muted empty">这个展开还没有节点。摆好卡后点「记录快照」。</div>

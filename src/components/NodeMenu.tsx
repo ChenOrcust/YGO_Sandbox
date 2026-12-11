@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 
 export interface NodeMenuProps {
   x: number;
@@ -27,11 +28,11 @@ export function NodeMenu({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div className="node-menu-backdrop" onMouseDown={onClose}>
       <div
         className="node-menu"
-        style={{ left: x, top: y }}
+        style={{ left: Math.max(8, Math.min(x, window.innerWidth - 268)), top: Math.max(8, Math.min(y, window.innerHeight - 250)) }}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="node-menu-title">节点设置</div>
@@ -53,6 +54,7 @@ export function NodeMenu({
         />
         <button className="accent" onClick={onClose}>完成</button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
