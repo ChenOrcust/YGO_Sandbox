@@ -41,6 +41,7 @@ declare global {
         error?: string;
       }>;
       fetchUrl: (url: string, options?: RequestInit) => Promise<{ ok: boolean; text?: string; error?: string }>;
+      fetchExportImage: (url: string) => Promise<{ ok: boolean; dataUrl?: string; error?: string }>;
     };
   }
 }

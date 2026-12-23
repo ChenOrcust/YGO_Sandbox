@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSandbox } from '../store/useSandbox';
 import type { SandboxFile } from '../types';
+import { parseYdk } from '../utils/ydk';
 
 export interface ToolbarProps {
   onMissingCards: (passcodes: string[]) => void;
@@ -12,6 +13,9 @@ export interface ToolbarProps {
   onOpenSettings: () => void;
   onOpenCardSearch: () => void;
   onCreateCard: () => void;
+  onPrepareDeckImport: () => Promise<boolean>;
+  onDeckImported: () => void;
+  onSandboxImported: () => void;
 }
 
 type MenuKey = 'file' | 'edit' | 'combo' | 'view';
@@ -33,6 +37,9 @@ export function Toolbar({
   onOpenSettings,
   onOpenCardSearch,
   onCreateCard,
+  onPrepareDeckImport,
+  onDeckImported,
+  onSandboxImported,
 }: ToolbarProps) {
   const [busy, setBusy] = useState(false);
   const [ydkTextOpen, setYdkTextOpen] = useState(false);
@@ -154,6 +161,7 @@ export function Toolbar({
     if (!file) return;
     try {
       loadFile(JSON.parse(await file.text()) as SandboxFile);
+      onSandboxImported();
       const nextTitle = file.name.replace(/\.(json|zip)$/i, '').trim();
       if (nextTitle) setTitle(nextTitle);
       setFilePath(null);
@@ -166,8 +174,12 @@ export function Toolbar({
     if (!text.trim()) return;
     setBusy(true);
     try {
+      const parsed = parseYdk(text);
+      if (!parsed.main.length && !parsed.extra.length && !parsed.side.length) throw new Error('未找到有效的卡片密码，请检查 YDK 内容。');
+      if (!await onPrepareDeckImport()) return;
       const result = await importDeck(text);
-      alert(`导入完成，已替换当前卡组：主卡 ${result.main} 张，额外 ${result.extra} 张，副卡 ${result.side} 张`);
+      onDeckImported();
+      alert(`导入完成，已替换卡组并新建空白展开：主卡 ${result.main} 张，额外 ${result.extra} 张，副卡 ${result.side} 张`);
       if (result.missing.length > 0) onMissingCards(result.missing);
       setYdkTextOpen(false);
       setYdkText('');
@@ -175,6 +187,8 @@ export function Toolbar({
       alert(`YDK 导入失败：${String(err)}`);
     } finally {
       setBusy(false);
+      window.focus();
+      requestAnimationFrame(() => comboInputRef.current?.focus());
     }
   };
 
@@ -185,7 +199,7 @@ export function Toolbar({
       <div className="menu-dropdown" role="menu">
         {key === 'file' && (
           <>
-            <button className="menu-item" onClick={runMenuAction(onNew)} role="menuitem">
+            <button className="menu-item" onClick={runMenuAction(() => { onNew(); requestAnimationFrame(() => { window.focus(); comboInputRef.current?.focus(); comboInputRef.current?.select(); }); })} role="menuitem">
               新建沙盘
             </button>
             <button className="menu-item" onClick={runMenuAction(handleOpenClick)} role="menuitem">

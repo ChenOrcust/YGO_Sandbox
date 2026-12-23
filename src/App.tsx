@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Canvas } from './components/Canvas';
 import { CardContextMenu } from './components/CardContextMenu';
 import { CardDetailModal } from './components/CardDetailModal';
@@ -24,6 +24,9 @@ interface ContextTarget {
 const AUTOSAVE_KEY = 'ygo-sandbox-autosave';
 const SETTINGS_KEY = 'ygo-sandbox-settings';
 
+const progressFingerprint = (combos: SandboxFile['combos'], cards: SandboxFile['cards']) =>
+  JSON.stringify({ combos, cards });
+
 function titleFromPath(filePath?: string): string | null {
   if (!filePath) return null;
   const base = filePath.split(/[\\/]/).pop() ?? '';
@@ -33,7 +36,8 @@ function titleFromPath(filePath?: string): string | null {
 
 async function saveAutoSandbox(file: SandboxFile) {
   if (window.sandboxAPI?.autoSaveJson) {
-    await window.sandboxAPI.autoSaveJson(file);
+    const result = await window.sandboxAPI.autoSaveJson(file);
+    if (!result.ok) throw new Error(result.error ?? '自动保存失败');
     return;
   }
   localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(file));
@@ -94,6 +98,7 @@ function restoreFocus(snapshot: FocusSnapshot | null) {
 }
 
 export default function App() {
+  const savedCombos = useRef<string | null>(null);
   const boardTheme = useSandbox((s) => s.boardTheme);
   useEffect(() => {
     document.documentElement.dataset.boardTheme = boardTheme;
@@ -114,10 +119,12 @@ export default function App() {
     try {
       const state = useSandbox.getState();
       const file = state.toFile();
+      const savedFingerprint = progressFingerprint(file.combos, file.cards);
       const name = `${state.title || 'sandbox'}.json`;
       if (!window.sandboxAPI?.saveJson) {
         downloadSandbox(file, name);
-        return;
+        savedCombos.current = savedFingerprint;
+        return true;
       }
       const bundle = createBundle(file);
       const result = await window.sandboxAPI.saveJson(
@@ -126,24 +133,28 @@ export default function App() {
         saveAs ? undefined : (state.filePath ?? undefined),
         bundle.assets,
       );
-      if (!result.ok || !result.filePath) return;
+      if (!result.ok || !result.filePath) return false;
       const nextTitle = titleFromPath(result.filePath);
       if (nextTitle && nextTitle !== useSandbox.getState().title) {
         useSandbox.getState().setTitle(nextTitle);
         const updated = createBundle(useSandbox.getState().toFile());
-        await window.sandboxAPI.saveJson(
+        const updatedResult = await window.sandboxAPI.saveJson(
           updated.file,
           `${nextTitle}.json`,
           result.filePath,
           updated.assets,
         );
+        if (!updatedResult.ok) throw new Error('保存失败');
       }
       const auto = await window.sandboxAPI.getAutoSavePath?.();
       useSandbox
         .getState()
         .setFilePath(result.filePath === auto?.filePath ? null : result.filePath);
+      savedCombos.current = savedFingerprint;
+      return true;
     } catch (err) {
       alert(`保存沙盘失败：${String(err)}`);
+      return false;
     } finally {
       restoreFocus(focus);
     }
@@ -158,6 +169,7 @@ export default function App() {
     }
     const state = useSandbox.getState();
     state.clearAll();
+    savedCombos.current = null;
     state.setTitle('未命名沙盘');
     state.setFilePath(null);
   }, []);
@@ -170,6 +182,7 @@ export default function App() {
       if (!result.ok || !result.data) return;
       const file = hydrateBundle(result.data as SandboxFile, result.assets ?? {});
       useSandbox.getState().loadFile(file);
+      savedCombos.current = progressFingerprint(useSandbox.getState().combos, useSandbox.getState().cards);
       const nextTitle = titleFromPath(result.filePath);
       if (nextTitle) useSandbox.getState().setTitle(nextTitle);
       const auto = await window.sandboxAPI.getAutoSavePath?.();
@@ -182,6 +195,20 @@ export default function App() {
       restoreFocus(focus);
     }
   }, []);
+
+  const prepareDeckImport = useCallback(async () => {
+    const { combos, cards } = useSandbox.getState();
+    const hasProgress = cards.length > 0 || combos.length > 1 || combos.some((combo) => combo.nodes.length > 1 || combo.name !== '默认展开' || combo.nodes.some((node) => node.note || node.name !== '起点'));
+    if (!hasProgress || progressFingerprint(combos, cards) === savedCombos.current) return true;
+    if (!window.confirm('当前展开有未保存的内容。导入 YDK 会清空现有展开。点击“确定”先保存沙盘，点击“取消”中止导入。')) return false;
+    if (!await persistSandbox(false)) return false;
+    const current = useSandbox.getState();
+    if (progressFingerprint(current.combos, current.cards) !== savedCombos.current) {
+      alert('保存期间沙盘发生变化，请重新保存后再导入。');
+      return false;
+    }
+    return true;
+  }, [persistSandbox]);
 
   const recordSnapshot = useCallback(() => {
     const state = useSandbox.getState();
@@ -223,10 +250,11 @@ export default function App() {
     let cancelled = false;
     let timer: number | undefined;
     let unsubscribe: (() => void) | null = null;
+    let pendingWrite = Promise.resolve();
 
     const write = () => {
       const file = useSandbox.getState().toFile();
-      void saveAutoSandbox(file).catch((err) => console.warn('自动保存沙盘失败', err));
+      pendingWrite = pendingWrite.then(() => saveAutoSandbox(file)).catch((err) => console.error('自动保存沙盘失败', err));
     };
 
     const schedule = () => {
@@ -302,6 +330,9 @@ export default function App() {
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenCardSearch={() => setCardSearchOpen(true)}
         onCreateCard={() => setCreateCardOpen(true)}
+        onPrepareDeckImport={prepareDeckImport}
+        onDeckImported={() => { savedCombos.current = null; }}
+        onSandboxImported={() => { savedCombos.current = progressFingerprint(useSandbox.getState().combos, useSandbox.getState().cards); }}
       />
       <div className="workspace">
         <div className="canvas-wrap">

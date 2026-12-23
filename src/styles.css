@@ -1219,3 +1219,27 @@ html[data-board-theme='annomotion-dark'] {
   html .toolbar .tool-panel-body > input,
   html .toolbar .tool-panel-body > select { height: 34px; min-height: 34px; }
 }
+
+.snapshot-options { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 0; }
+.snapshot-options label { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
+.snapshot-options input { width: auto; }
+.snapshot-zone { margin-top: 12px; padding: 10px; border: 1px solid var(--md-border-soft); border-radius: 6px; }
+.snapshot-zone strong { display: block; color: var(--md-gold-bright); font-size: 13px; margin-bottom: 8px; }
+.snapshot-zone-cards { display: flex; flex-wrap: wrap; gap: 8px; }
+.snapshot-list-card { width: 75px; display: flex; flex-direction: column; gap: 3px; font-size: 11px; }
+.snapshot-list-card img, .snapshot-list-card > div { width: 75px; height: 108px; object-fit: contain; background: var(--md-card); border-radius: 4px; }
+.snapshot-list-card > div { display: grid; place-items: center; color: var(--md-card-text); text-align: center; padding: 3px; overflow: hidden; }
+.snapshot-list-card span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snapshot-export-container { position: fixed; left: -10000px; top: 0; pointer-events: none; }
+.snapshot-export-page { width: 890px; padding: 24px; color: #e8eefb; background: #151f25; }
+.snapshot-export-title { color: #efdbac; font-size: 18px; font-weight: 700; margin-bottom: 14px; }
+.snapshot-export-page .snapshot-preview { border: 0; }
+.snapshot-export-page .snapshot-zone { border-color: #4f6465; }
+.snapshot-export-note { white-space: pre-wrap; margin-bottom: 12px; line-height: 1.5; }
+
+/* Dark letterboxing avoids light seams when card image ratios differ. */
+.thumb-img, .search-thumb, .snapshot-list-card img, .preview-card { background: #171c20; }
+.thumb-text, .snapshot-list-card > div { color: var(--md-card-text); background: var(--md-card); }
+.preview-card > span { color: var(--md-text); }
+
+.snapshot-prune { width: 100%; margin-bottom: 12px; }

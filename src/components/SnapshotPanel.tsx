@@ -12,6 +12,7 @@ export function SnapshotPanel() {
   const combos = useSandbox((s) => s.combos);
   const activeComboId = useSandbox((s) => s.activeComboId);
   const gotoNode = useSandbox((s) => s.gotoNode);
+  const pruneNode = useSandbox((s) => s.pruneNode);
   const renameCombo = useSandbox((s) => s.renameCombo);
   const renameNode = useSandbox((s) => s.renameNode);
   const setNodeNote = useSandbox((s) => s.setNodeNote);
@@ -28,6 +29,14 @@ export function SnapshotPanel() {
     if (!combo) return;
     if (comboName.trim()) renameCombo(combo.id, comboName);
     else setComboName(combo.name);
+  };
+
+  const handlePruneCurrent = () => {
+    if (!combo || !currentNode) return;
+    const message = currentNode.parentId
+      ? `剪枝将删除当前节点「${currentNode.name || '未命名节点'}」及其所有后续分支，并返回上一步。确定继续？`
+      : `当前节点是起点。剪枝将删除「${currentNode.name || '起点'}」及其所有后续节点，并清空当前盘面。确定继续？`;
+    if (window.confirm(message)) pruneNode(combo.id, currentNode.id);
   };
 
   const menuNode = menu ? nodes.find((n) => n.id === menu.id) ?? null : null;
@@ -58,6 +67,9 @@ export function SnapshotPanel() {
           </select>
         )}
       </div>
+      <button className="snapshot-prune danger" onClick={handlePruneCurrent} disabled={!currentNode} title="删除当前节点及其所有后续分支">
+        剪枝当前节点及后续
+      </button>
       {nodes.length === 0 ? (
         <div className="muted empty">这个展开还没有节点。摆好卡后点「记录快照」。</div>
       ) : (

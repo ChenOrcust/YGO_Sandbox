@@ -414,6 +414,19 @@ ipcMain.handle('search-local-card-pool', async (_event, payload) => {
   }
 });
 
+ipcMain.handle('fetch-export-image', async (_event, url) => {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' || parsed.hostname !== 'images.ygoprodeck.com') throw new Error('不支持此远程卡图来源');
+    const response = await fetch(parsed.href, { signal: AbortSignal.timeout(15000), redirect: 'error' });
+    const type = response.headers.get('content-type')?.split(';')[0] ?? '';
+    if (!response.ok || !/^image\/(jpeg|png|webp|gif)$/.test(type)) throw new Error('卡图下载失败');
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length > 8 * 1024 * 1024) throw new Error('卡图文件过大');
+    return { ok: true, dataUrl: `data:${type};base64,${bytes.toString('base64')}` };
+  } catch (err) { return { ok: false, error: String(err) }; }
+});
+
 ipcMain.handle('fetch-url', async (_event, url, options) => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10000);

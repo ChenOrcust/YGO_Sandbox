@@ -14,4 +14,5 @@ contextBridge.exposeInMainWorld('sandboxAPI', {
   readLocalCardImage: (options) => ipcRenderer.invoke('read-local-card-image', options),
   searchLocalCardPool: (options) => ipcRenderer.invoke('search-local-card-pool', options),
   fetchUrl: (url, options) => ipcRenderer.invoke('fetch-url', url, options),
+  fetchExportImage: (url) => ipcRenderer.invoke('fetch-export-image', url),
 });

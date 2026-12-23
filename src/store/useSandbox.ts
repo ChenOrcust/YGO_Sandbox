@@ -635,8 +635,11 @@ export const useSandbox = create<SandboxState>()((rawSet, get) => {
     const parsed = parseYdk(text);
     const entries: DeckEntry[] = [...parsed.main, ...parsed.extra, ...parsed.side];
     if (entries.length === 0) throw new Error('未找到有效的卡片密码，请检查 YDK 内容。');
+    const previousCards = get().cards;
+    const previousCombos = get().combos;
     const passcodes = entries.flatMap((e) => Array(e.count).fill(e.passcode));
     const infos = await lookupCards(passcodes, { gameDirectory: get().gameDirectory });
+    if (get().cards !== previousCards || get().combos !== previousCombos) throw new Error('导入期间沙盘发生变化，请重新导入。');
 
     const newCards: CardInstance[] = [];
     const missing: string[] = [];
@@ -685,9 +688,15 @@ export const useSandbox = create<SandboxState>()((rawSet, get) => {
       }
     }
 
+    const combo = makeCombo('默认展开', newCards);
     set({
       cards: newCards,
       library: newCards,
+      combos: [combo],
+      activeComboId: combo.id,
+      comboNameDraft: combo.name,
+      filePath: null,
+      snapshotName: '',
       selectedId: null,
       activeZone: null,
       heldCardId: null,
